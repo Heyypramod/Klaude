@@ -7,12 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import com.klaude.MainActivity
 import com.klaude.R
 import com.klaude.SampleUsage
-import com.klaude.resetLabel
-import com.klaude.usage.QuotaPeriod
 import java.time.Instant
 import java.time.LocalDateTime
 
@@ -27,7 +26,7 @@ class UsageWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action != WAVE) return
+        if (intent.action != WAVE || !SampleUsage(context).isEnabled()) return
         val manager = AppWidgetManager.getInstance(context)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (id in manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java))) {
@@ -52,11 +51,20 @@ class UsageWidget : AppWidgetProvider() {
                 .forEach { render(context, manager, it) }
         }
 
+        fun showDisconnected(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java))
+                .forEach { id -> manager.updateAppWidget(id, views(context, id, null, "")) }
+        }
+
         private fun render(context: Context, manager: AppWidgetManager, id: Int, tapped: Boolean = false) {
+            val sample = SampleUsage(context)
+            if (!sample.isEnabled()) {
+                manager.updateAppWidget(id, views(context, id, null, ""))
+                return
+            }
             val now = Instant.now()
-            val snapshot = SampleUsage(context).snapshot(now)
-            val session = snapshot.windows.getValue(QuotaPeriod.SESSION)
-            val weekly = snapshot.windows.getValue(QuotaPeriod.WEEKLY)
+            val usage = WidgetUsage.from(sample.snapshot(now), now)
             val local = LocalDateTime.now()
             val time = when (local.hour) {
                 in 5..9 -> TimeOfDay.MORNING
@@ -65,6 +73,15 @@ class UsageWidget : AppWidgetProvider() {
                 else -> TimeOfDay.NIGHT
             }
             val state = mascotState(time, local.dayOfWeek.value >= 6, false, false, tapped)
+            val icon = when {
+                state.reaction == MascotReaction.WAVE -> "👋"
+                state.hasCoffee -> "☕"
+                else -> "●"
+            }
+            manager.updateAppWidget(id, views(context, id, usage, icon))
+        }
+
+        internal fun views(context: Context, id: Int, usage: WidgetUsage?, icon: String): RemoteViews {
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).putExtra("overview", true),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -74,24 +91,21 @@ class UsageWidget : AppWidgetProvider() {
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val icon = when {
-                state.reaction == MascotReaction.WAVE -> "👋"
-                state.hasCoffee -> "☕"
-                else -> "●"
-            }
-            val views = RemoteViews(context.packageName, R.layout.usage_widget).apply {
-                setTextViewText(R.id.session, "${session.label} · ${session.usedPercent}%")
-                setTextViewText(R.id.weekly, "${weekly.label} · ${weekly.usedPercent}%")
-                setTextViewText(R.id.session_reset, session.resetLabel(now))
-                setTextViewText(R.id.weekly_reset, weekly.resetLabel(now))
-                setProgressBar(R.id.session_meter, 100, session.usedPercent, false)
-                setProgressBar(R.id.weekly_meter, 100, weekly.usedPercent, false)
+            return RemoteViews(context.packageName, R.layout.usage_widget).apply {
+                setTextViewText(R.id.widget_status, if (usage == null) "Claude · Disconnected" else "Claude · Sample data")
+                setViewVisibility(R.id.widget_quotas, if (usage == null) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.mascot, if (usage == null) View.GONE else View.VISIBLE)
+                setTextViewText(R.id.session, usage?.session?.text.orEmpty())
+                setTextViewText(R.id.weekly, usage?.weekly?.text.orEmpty())
+                setTextViewText(R.id.session_reset, usage?.session?.reset.orEmpty())
+                setTextViewText(R.id.weekly_reset, usage?.weekly?.reset.orEmpty())
+                setProgressBar(R.id.session_meter, 100, usage?.session?.percent ?: 0, false)
+                setProgressBar(R.id.weekly_meter, 100, usage?.weekly?.percent ?: 0, false)
                 setTextViewText(R.id.mascot, icon)
                 setContentDescription(R.id.mascot, "Greet Klaude")
                 setOnClickPendingIntent(R.id.usage, open)
-                setOnClickPendingIntent(R.id.mascot, wave)
+                setOnClickPendingIntent(R.id.mascot, if (usage == null) null else wave)
             }
-            manager.updateAppWidget(id, views)
         }
     }
 }

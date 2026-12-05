@@ -5,10 +5,10 @@
     <LinearLayout android:id="@+id/usage" android:layout_width="0dp"
         android:layout_height="wrap_content" android:layout_weight="1"
         android:orientation="vertical">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Claude · Sample data" android:textColor="#F6F2ED"
+        <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Claude · Disconnected" android:textColor="#F6F2ED"
             android:textStyle="bold" android:textSize="13sp"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/widget_quotas" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:orientation="horizontal">
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:orientation="vertical" android:paddingEnd="8dp">

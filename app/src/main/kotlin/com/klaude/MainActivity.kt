@@ -1,6 +1,7 @@
 package com.klaude
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -9,13 +10,13 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import com.klaude.usage.QuotaPeriod
+import com.klaude.security.LocalData
 import com.klaude.widget.UsageWidget
 import java.time.Instant
 
@@ -38,13 +39,18 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         sample = SampleUsage(this)
         val savedScreen = savedInstanceState?.getString("screen")?.let(Screen::valueOf)
-        val hasStarted = getPreferences(MODE_PRIVATE).getBoolean("started", false)
-        show(savedScreen ?: if (hasStarted || intent.getBooleanExtra("overview", false)) Screen.OVERVIEW else Screen.WELCOME)
+        // Remove the obsolete onboarding flag. Demo access is now explicitly reset by disconnect.
+        getPreferences(MODE_PRIVATE).edit().remove("started").apply()
+        val initial = if (sample.isEnabled()) savedScreen ?: Screen.OVERVIEW
+        else savedScreen?.takeIf { it == Screen.CONNECT } ?: Screen.WELCOME
+        show(initial)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra("overview", false)) show(Screen.OVERVIEW)
+        if (intent.getBooleanExtra("overview", false)) {
+            show(if (sample.isEnabled()) Screen.OVERVIEW else Screen.WELCOME)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -84,7 +90,8 @@ class MainActivity : Activity() {
                 text("Claude usage", 28)
                 text("Try the app with sample usage and reset times.", 16)
                 action("Continue with sample data") {
-                    getPreferences(MODE_PRIVATE).edit().putBoolean("started", true).apply()
+                    sample.enable()
+                    UsageWidget.refresh(this)
                     show(Screen.OVERVIEW)
                 }
             }
@@ -98,6 +105,7 @@ class MainActivity : Activity() {
                     UsageWidget.refresh(this)
                     show(Screen.OVERVIEW)
                 }
+                action("Disconnect / Wipe Data", ::confirmDisconnect)
             }
             Screen.PREVIEW -> {
                 text("5 × 2 home-screen widget", 26)
@@ -107,6 +115,22 @@ class MainActivity : Activity() {
                 action("Back to usage") { show(Screen.OVERVIEW) }
             }
         }
+    }
+
+    private fun confirmDisconnect() {
+        AlertDialog.Builder(this)
+            .setTitle("Disconnect and wipe local data?")
+            .setMessage("This clears saved usage and resets your home-screen widget.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Wipe data") { _, _ ->
+                val result = runCatching { LocalData.disconnect(this) }
+                show(Screen.WELCOME)
+                if (result.isFailure) {
+                    text("Some local data could not be removed. Try wiping again.", 14)
+                    action("Retry wipe", ::confirmDisconnect)
+                }
+            }
+            .show()
     }
 
     private fun quotas() {

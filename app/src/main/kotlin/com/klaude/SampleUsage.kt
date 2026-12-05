@@ -10,6 +10,16 @@ import java.time.Instant
 internal class SampleUsage(context: Context) {
     private val preferences = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
 
+    fun isEnabled(): Boolean = preferences.getBoolean("enabled", false)
+
+    fun enable() {
+        check(preferences.edit().putBoolean("enabled", true).commit())
+    }
+
+    fun clear() {
+        check(preferences.edit().clear().commit())
+    }
+
     fun snapshot(now: Instant = Instant.now()): UsageSnapshot {
         var start = preferences.getLong("start", 0)
         if (start == 0L) {
