@@ -103,9 +103,9 @@ class VaultTestRunner : Instrumentation() {
             Instant.EPOCH,
         )
         runOnMainSync {
-            val before = UsageWidget.views(context, 0, WidgetUsage.from(snapshot, Instant.EPOCH), "")
+            val before = UsageWidget.views(context, 0, WidgetUsage.from(snapshot, Instant.EPOCH))
             val widget = before.apply(context, null)
-            UsageWidget.views(context, 0, null, "").reapply(context, widget)
+            UsageWidget.views(context, 0, null).reapply(context, widget)
             check(widget.findViewById<TextView>(R.id.widget_status).text == "Claude · Disconnected")
             check(widget.findViewById<View>(R.id.widget_quotas).visibility == View.GONE)
             check(widget.findViewById<TextView>(R.id.session).text.isEmpty())

@@ -54,13 +54,13 @@ class UsageWidget : AppWidgetProvider() {
         fun showDisconnected(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java))
-                .forEach { id -> manager.updateAppWidget(id, views(context, id, null, "")) }
+                .forEach { id -> manager.updateAppWidget(id, views(context, id, null)) }
         }
 
         private fun render(context: Context, manager: AppWidgetManager, id: Int, tapped: Boolean = false) {
             val sample = SampleUsage(context)
             if (!sample.isEnabled()) {
-                manager.updateAppWidget(id, views(context, id, null, ""))
+                manager.updateAppWidget(id, views(context, id, null))
                 return
             }
             val now = Instant.now()
@@ -72,16 +72,25 @@ class UsageWidget : AppWidgetProvider() {
                 in 17..20 -> TimeOfDay.EVENING
                 else -> TimeOfDay.NIGHT
             }
-            val state = mascotState(time, local.dayOfWeek.value >= 6, false, false, tapped)
-            val icon = when {
-                state.reaction == MascotReaction.WAVE -> "👋"
-                state.hasCoffee -> "☕"
-                else -> "●"
+            val settings = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
+            val reduced = settings.getBoolean("reducedMotion", false) || !settings.getBoolean("animation", true)
+            val state = mascotState(time, local.dayOfWeek.value >= 6, false, reduced, tapped)
+            val pose = when {
+                state.reaction == MascotReaction.WAVE -> 3
+                state.reaction == MascotReaction.MUG_GREETING -> 15
+                state.hasCoffee -> 10
+                state.weekend -> 7
+                time == TimeOfDay.MORNING && !reduced -> 8
+                time == TimeOfDay.EVENING -> 9
+                else -> 0
             }
-            manager.updateAppWidget(id, views(context, id, usage, icon))
+            manager.updateAppWidget(id, views(context, id, usage, pose, settings.getBoolean("ambient", true), state.hasCoffee))
         }
 
-        internal fun views(context: Context, id: Int, usage: WidgetUsage?, icon: String): RemoteViews {
+        internal fun views(
+            context: Context, id: Int, usage: WidgetUsage?, pose: Int = 0, ambient: Boolean = true,
+            night: Boolean = false,
+        ): RemoteViews {
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).putExtra("overview", true),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -92,19 +101,25 @@ class UsageWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             return RemoteViews(context.packageName, R.layout.usage_widget).apply {
-                setTextViewText(R.id.widget_status, if (usage == null) "Claude · Disconnected" else "Claude · Sample data")
+                setTextViewText(R.id.widget_status, if (usage == null) "Claude · Disconnected" else "Klaude · Claude")
+                setViewVisibility(R.id.widget_sample, if (usage == null) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.atmosphere, if (usage == null || !ambient) View.GONE else View.VISIBLE)
+                setImageViewResource(R.id.atmosphere,
+                    if (night) R.drawable.widget_atmosphere_night else R.drawable.widget_atmosphere_day)
                 setViewVisibility(R.id.widget_quotas, if (usage == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.mascot, if (usage == null) View.GONE else View.VISIBLE)
-                setTextViewText(R.id.session, usage?.session?.text.orEmpty())
-                setTextViewText(R.id.weekly, usage?.weekly?.text.orEmpty())
+                setTextViewText(R.id.session, usage?.session?.text?.substringBefore(" · ").orEmpty())
+                setTextViewText(R.id.weekly, usage?.weekly?.text?.substringBefore(" · ").orEmpty())
+                setTextViewText(R.id.session_percent, usage?.session?.text?.substringAfter(" · ", "").orEmpty())
+                setTextViewText(R.id.weekly_percent, usage?.weekly?.text?.substringAfter(" · ", "").orEmpty())
                 setTextViewText(R.id.session_reset, usage?.session?.reset.orEmpty())
                 setTextViewText(R.id.weekly_reset, usage?.weekly?.reset.orEmpty())
-                setProgressBar(R.id.session_meter, 100, usage?.session?.percent ?: 0, false)
-                setProgressBar(R.id.weekly_meter, 100, usage?.weekly?.percent ?: 0, false)
-                setTextViewText(R.id.mascot, icon)
+                setImageViewBitmap(R.id.session_meter, usage?.let { WidgetArt.meter(context, it.session.percent, 480, 12) })
+                setImageViewBitmap(R.id.weekly_meter, usage?.let { WidgetArt.meter(context, it.weekly.percent, 480, 12) })
+                setImageViewBitmap(R.id.mascot, usage?.let { WidgetArt.mascot(context, pose) })
                 setContentDescription(R.id.mascot, "Greet Klaude")
-                setOnClickPendingIntent(R.id.usage, open)
-                setOnClickPendingIntent(R.id.mascot, if (usage == null) null else wave)
+                setOnClickPendingIntent(R.id.usage, if (id < 0) null else open)
+                setOnClickPendingIntent(R.id.mascot, if (usage == null || id < 0) null else wave)
             }
         }
     }
