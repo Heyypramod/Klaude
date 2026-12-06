@@ -14,7 +14,10 @@ import com.klaude.MainActivity
 import com.klaude.R
 import java.time.LocalTime
 
-class UsageWidget : AppWidgetProvider() {
+class SquareWidget : UsageWidget()
+class LargeWidget : UsageWidget()
+
+open class UsageWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != PET) {
             super.onReceive(context, intent)
@@ -40,7 +43,7 @@ class UsageWidget : AppWidgetProvider() {
         if (!prefs.contains("petBorn") && !prefs.getBoolean("disconnected", false))
             prefs.edit().putLong("petBorn", System.currentTimeMillis()).apply()
         ids.forEach { render(context, manager, it) }
-        if (prefs.getBoolean("ipSky", false)) {
+        if (prefs.getBoolean("localSky", false)) {
             val pending = goAsync()
             Thread {
                 try { PetClock.update(context); refresh(context) } finally { pending.finish() }
@@ -62,15 +65,19 @@ class UsageWidget : AppWidgetProvider() {
             return (p.getInt("petHealth", 75) - (age / 3_600_000L).coerceAtMost(100).toInt()).coerceAtLeast(15)
         }
 
+        private fun allIds(context: Context, manager: AppWidgetManager) =
+            listOf(UsageWidget::class.java, SquareWidget::class.java, LargeWidget::class.java)
+                .flatMap { manager.getAppWidgetIds(ComponentName(context, it)).toList() }
+
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java))
+            allIds(context, manager)
                 .forEach { render(context, manager, it) }
         }
 
         fun showDisconnected(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java)).forEach { id ->
+            allIds(context, manager).forEach { id ->
                 manager.updateAppWidget(id, views(context, id, null, disconnected = true))
             }
         }
@@ -84,9 +91,10 @@ class UsageWidget : AppWidgetProvider() {
                 else -> TimeOfDay.NIGHT
             }
             val prefs = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
-            manager.updateAppWidget(id, views(context, id, null,
+            val display = com.klaude.QuotaImport.read(context)?.let { WidgetUsage.from(it, java.time.Instant.now(), imported = true) }
+            manager.updateAppWidget(id, views(context, id, display,
                 hour = hour, animate = prefs.getBoolean("animation",true) && !prefs.getBoolean("reducedMotion",false),
-                ambient = prefs.getBoolean("ambient", true), time = time,
+                ambient = prefs.getBoolean("ambient", true), time = PetClock.daylight(context, java.time.Instant.now(), time),
                 disconnected = prefs.getBoolean("disconnected", false)))
         }
 
@@ -100,19 +108,31 @@ class UsageWidget : AppWidgetProvider() {
             disconnected: Boolean = false,
             clip: MascotClip? = null,
             animate: Boolean = true,
+            previewLayout: Int = R.layout.usage_widget,
         ): RemoteViews {
-            require(id < 0 || usage == null) { "Preview usage must stay in the app" }
+            require(id < 0 || usage == null || usage.imported) { "Preview usage must stay in the app" }
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).putExtra("overview", true),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            return RemoteViews(context.packageName, R.layout.usage_widget).apply {
+            val layout = if (id < 0) previewLayout else {
+                val manager = AppWidgetManager.getInstance(context)
+                val options = manager.getAppWidgetOptions(id)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                when {
+                    width in 1..175 -> R.layout.widget_square
+                    height >= 215 -> R.layout.widget_large
+                    else -> R.layout.usage_widget
+                }
+            }
+            return RemoteViews(context.packageName, layout).apply {
                 setTextViewText(R.id.widget_status, when {
-                    disconnected -> "Claude Â· Disconnected"
+                    disconnected -> "Claude · Disconnected"
                     usage == null -> "Usage unavailable"
-                    else -> "Klaude Â· Claude"
+                    else -> "Klaude · Claude"
                 })
-                setViewVisibility(R.id.widget_sample, if (usage == null) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.widget_sample, if (usage == null || usage.imported) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.atmosphere, if (!ambient || disconnected) View.GONE else View.VISIBLE)
                 setInt(R.id.atmosphere, "setBackgroundResource", when (time) {
                     TimeOfDay.MORNING -> R.drawable.widget_atmosphere_morning
@@ -123,14 +143,14 @@ class UsageWidget : AppWidgetProvider() {
                 setViewVisibility(R.id.widget_quotas, if (disconnected) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.session, if (disconnected) "" else "5h session")
                 setTextViewText(R.id.weekly, if (disconnected) "" else "7d weekly")
-                setTextViewText(R.id.session_percent, usage?.session?.text?.substringAfter(" Â· ", "").orEmpty())
-                setTextViewText(R.id.weekly_percent, usage?.weekly?.text?.substringAfter(" Â· ", "").orEmpty())
+                setTextViewText(R.id.session_percent, usage?.session?.text?.substringAfter(" · ", "").orEmpty())
+                setTextViewText(R.id.weekly_percent, usage?.weekly?.text?.substringAfter(" · ", "").orEmpty())
                 setTextViewText(R.id.session_reset, if (disconnected) "" else usage?.session?.reset ?: "Reset unavailable")
                 setTextViewText(R.id.weekly_reset, if (disconnected) "" else usage?.weekly?.reset ?: "Reset unavailable")
-                setViewVisibility(R.id.session_meter, if (usage == null) View.GONE else View.VISIBLE)
-                setViewVisibility(R.id.weekly_meter, if (usage == null) View.GONE else View.VISIBLE)
-                setViewVisibility(R.id.session_used, if (usage == null) View.GONE else View.VISIBLE)
-                setViewVisibility(R.id.weekly_used, if (usage == null) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.session_meter, if (usage == null || usage.session.reset == "Unavailable") View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.weekly_meter, if (usage == null || usage.weekly.reset == "Unavailable") View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.session_used, if (usage == null || usage.session.reset == "Unavailable") View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.weekly_used, if (usage == null || usage.weekly.reset == "Unavailable") View.GONE else View.VISIBLE)
                 setImageViewBitmap(R.id.session_meter, usage?.let { WidgetArt.meter(context, it.session.percent, 480, 12) })
                 setImageViewBitmap(R.id.weekly_meter, usage?.let { WidgetArt.meter(context, it.weekly.percent, 480, 12) })
                 val prefs = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
@@ -139,9 +159,11 @@ class UsageWidget : AppWidgetProvider() {
                     prefs.getInt("petReaction", 0) else 0
                 val motion = animate && android.animation.ValueAnimator.areAnimatorsEnabled() && Build.VERSION.SDK_INT >= 31
                 val frames = if (disconnected) null else clip ?: PetScene.clip(hour, health(context, now),
-                    usage?.session?.percent, reaction, ambient, motion)
+                    usage?.session?.percent, reaction, ambient, motion,
+                    weekend = java.time.LocalDate.now(PetClock.zone(context)).dayOfWeek.value >= 6,
+                    music = prefs.getBoolean("music", false), weather = PetClock.weather(context), night = time == TimeOfDay.NIGHT)
                 if (!disconnected && id >= 0) {
-                    setContentDescription(R.id.mascot, "Pet Klaude")
+                    setContentDescription(R.id.mascot, "Pet your companion")
                     setOnClickPendingIntent(R.id.mascot, PendingIntent.getBroadcast(context, 1,
                         Intent(context, UsageWidget::class.java).setAction(PET), PendingIntent.FLAG_IMMUTABLE))
                 }

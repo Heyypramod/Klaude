@@ -35,6 +35,7 @@ class VaultTestRunner : Instrumentation() {
             "roundTripAndFreshNonce" to { roundTrip(context, vault) },
             "missingAndReplacedKey" to { missingAndReplacedKey(vault) },
             "disconnectWipesLocalData" to { disconnect(context, vault) },
+            "captureWidgetSizes" to { captureWidgets(context) },
             "widgetBoundaryAndNetworkPermission" to { boundary(context) },
         )
         val report = StringBuilder()
@@ -128,7 +129,7 @@ class VaultTestRunner : Instrumentation() {
             check(if (android.os.Build.VERSION.SDK_INT >= 31) flipper?.childCount == 2 else flipper == null)
             check(clip.playback(false).size == 1)
             UsageWidget.views(context, 0, null, disconnected = true).reapply(context, widget)
-            check(widget.findViewById<TextView>(R.id.widget_status).text == "Claude Â· Disconnected")
+            check(widget.findViewById<TextView>(R.id.widget_status).text == "Claude · Disconnected")
             check(widget.findViewById<View>(R.id.widget_quotas).visibility == View.GONE)
             check(widget.findViewById<TextView>(R.id.session).text.isEmpty())
             check(widget.findViewById<TextView>(R.id.weekly_reset).text.isEmpty())
@@ -142,7 +143,7 @@ class VaultTestRunner : Instrumentation() {
             now,
         )
         val display = WidgetUsage.from(snapshot, now)
-        check(display.session == WidgetUsage.Meter("5h session Â· 62%", 62, "Resets in 1h 0m"))
+        check(display.session == WidgetUsage.Meter("5h session · 62%", 62, "Resets in 1h 0m"))
         check(display.weekly == WidgetUsage.Meter("7d weekly", 0, "Unavailable"))
         check(runCatching { UsageWidget.views(context, 0, display) }.exceptionOrNull() is IllegalArgumentException)
         runOnMainSync {
@@ -152,6 +153,37 @@ class VaultTestRunner : Instrumentation() {
             check(widget.findViewById<TextView>(R.id.weekly_reset).text == "Reset unavailable")
         }
         check(context.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_DENIED)
+    }
+
+    private fun captureWidgets(context: Context) {
+        val now = Instant.now()
+        val input = org.json.JSONObject().put("captured_at", now.epochSecond).put("rate_limits",
+            org.json.JSONObject().put("five_hour", org.json.JSONObject().put("used_percentage", 62).put("resets_at", now.epochSecond+8040))
+                .put("seven_day", org.json.JSONObject().put("used_percentage", 38).put("resets_at", now.epochSecond+288000)))
+        com.klaude.QuotaImport.save(context, input)
+        val snapshot = checkNotNull(com.klaude.QuotaImport.read(context))
+        check(snapshot.windows.size == 2)
+        runOnMainSync {
+            for ((name, mode) in listOf("light" to 16, "dark" to 32)) {
+                val config = android.content.res.Configuration(context.resources.configuration)
+                config.uiMode = (config.uiMode and 48.inv()) or mode
+                val themed = context.createConfigurationContext(config)
+                for ((size, width, height) in listOf(Triple("square",158,158), Triple("wide",318,158), Triple("large",318,318))) {
+                    val layout = when(size) { "square" -> R.layout.widget_square; "large" -> R.layout.widget_large; else -> R.layout.usage_widget }
+                    val host = android.widget.FrameLayout(themed)
+                    val view = UsageWidget.views(themed, -1, WidgetUsage.from(snapshot, now, true), animate=false, previewLayout=layout).apply(themed,host)
+                    val density = themed.resources.displayMetrics.density
+                    val w = (width*density).toInt()
+                    val h = (height*density).toInt()
+                    view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
+                    view.layout(0,0,w,h)
+                    check(view.findViewById<TextView>(R.id.session_percent).text == "62%")
+                    val bitmap = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+                    view.draw(android.graphics.Canvas(bitmap))
+                    File(context.filesDir,"$size-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+                }
+            }
+        }
     }
 
     private fun keys() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

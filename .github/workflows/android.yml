@@ -54,6 +54,12 @@ jobs:
           target: google_apis
           disable-animations: true
           script: bash .github/run-vault-tests.sh
+      - name: Upload screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: klaude-screenshots
+          path: captures/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: klaude-release-unsigned

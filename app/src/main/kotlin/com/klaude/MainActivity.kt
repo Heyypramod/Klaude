@@ -12,8 +12,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
+import android.content.res.Configuration
+import android.view.MotionEvent
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -23,7 +23,6 @@ import android.widget.Switch
 import android.widget.TextView
 import com.klaude.security.LocalData
 import com.klaude.widget.UsageWidget
-import com.klaude.widget.MascotClip
 import com.klaude.widget.TimeOfDay
 import com.klaude.widget.WidgetUsage
 import java.time.Instant
@@ -36,7 +35,6 @@ class MainActivity : Activity() {
     private var screen = Screen.WELCOME
     private var previewPose = 0
     private var showPreviewValues = false
-    private var testPlayback = false
     private val internalBuild get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private val inter by lazy { resources.getFont(R.font.inter) }
     private val interSemibold by lazy {
@@ -44,15 +42,6 @@ class MainActivity : Activity() {
         else Typeface.create(inter, Typeface.BOLD)
     }
     private val options get() = getSharedPreferences("sample_usage", MODE_PRIVATE)
-    private val timer = Handler(Looper.getMainLooper())
-    private val countdowns = mutableListOf<() -> Unit>()
-    private val tick = object : Runnable {
-        override fun run() {
-            countdowns.forEach { it() }
-            timer.postDelayed(this, 1_000)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         options.edit().remove("enabled").remove("start").apply()
@@ -78,19 +67,10 @@ class MainActivity : Activity() {
         outState.putBoolean("showPreviewValues", showPreviewValues)
     }
 
-    override fun onStart() {
-        super.onStart()
-        timer.post(tick)
-    }
-
-    override fun onStop() {
-        timer.removeCallbacks(tick)
-        super.onStop()
-    }
-
     private fun show(next: Screen) {
         screen = next
-        countdowns.clear()
+        val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_NO
+        window.decorView.systemUiVisibility = if (light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
         val page = column().apply {
             setBackgroundColor(getColor(R.color.klaude_background))
             setPadding(dp(24), dp(12), dp(24), dp(12))
@@ -141,31 +121,78 @@ class MainActivity : Activity() {
         }
         header.addView(first, LinearLayout.LayoutParams(0, -2, 1f))
         if (next == Screen.WELCOME || next == Screen.PIN) {
-            header.addView(label("KLAUDE Â· CLAUDE", 11, R.color.klaude_muted, true))
+            header.addView(label("KLAUDE · CLAUDE", 11, R.color.klaude_muted, true))
         }
         add(body, header, 0)
     }
 
     private fun welcome() {
         title("Check your Claude limits")
-        paragraph("Sign in on Claude’s usage page to see your session and weekly limits. Klaude cannot sync those values automatically.")
+        paragraph("Sign in on Claude�s usage page to see your session and weekly limits. Klaude cannot sync those values automatically.")
+        button(body, "Import quota file", run = ::pickQuotaFile)
         button(footer, "Open Claude usage", run = ::openClaudeUsage)
         button(footer, "Set up widget", primary = false) { show(Screen.PREVIEW) }
         add(footer, label(getString(R.string.app_name), 12, R.color.klaude_muted), 8)
     }
 
     private fun openClaudeUsage() {
-        val page = android.net.Uri.parse("https://claude.ai/settings/usage")
+        openPage("https://claude.ai/settings/usage")
+    }
+
+    private fun openPage(url: String) {
+        val page = android.net.Uri.parse(url)
         try {
             startActivity(Intent(Intent.ACTION_VIEW, page).addCategory(Intent.CATEGORY_BROWSABLE))
         } catch (_: android.content.ActivityNotFoundException) {
-            paragraph("Open claude.ai/settings/usage in your browser.")
+            paragraph("Open $url in your browser.")
         }
+    }
+
+    private fun pickQuotaFile() {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+            .addCategory(Intent.CATEGORY_OPENABLE), 52)
+    }
+
+    @Deprecated("Platform activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (requestCode != 52 || resultCode != RESULT_OK || uri.scheme != "content") return
+        Thread {
+            val result = runCatching {
+                val input = ByteArray(8193)
+                val length = contentResolver.openInputStream(uri)!!.use { stream ->
+                    var n = 0
+                    while (n < input.size) {
+                        val count = stream.read(input, n, input.size-n)
+                        if (count < 0) break
+                        n += count
+                    }
+                    n
+                }
+                require(length in 1..8192)
+                QuotaImport.save(this, org.json.JSONObject(String(input, 0, length, Charsets.UTF_8)))
+                options.edit().remove("disconnected").apply()
+                UsageWidget.refresh(this)
+            }
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) {
+                    show(Screen.OVERVIEW)
+                    if (result.isFailure) paragraph("Choose a current quota export from the Klaude status-line script.")
+                }
+            }
+        }.start()
     }
 
     private fun overview() {
         title("Your usage")
-        card("Usage unavailable", "A live Claude usage source is not connected.")
+        val imported = QuotaImport.read(this)
+        if (imported == null) card("Usage unavailable", "Import the quota export from your Claude Code status line.")
+        else {
+            for (window in imported.windows.values) card("${window.label} � ${window.usedPercent}%", window.resetLabel(Instant.now()))
+            paragraph("Last import: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date.from(imported.syncedAt)))
+        }
+        button(body, "Import quota file", run = ::pickQuotaFile)
         button(body, "Open Claude usage", run = ::openClaudeUsage)
         button(footer, "Choose widget appearance") { show(Screen.PREVIEW) }
         val row = LinearLayout(this)
@@ -193,10 +220,6 @@ class MainActivity : Activity() {
                 showPreviewValues = it
                 show(Screen.PREVIEW)
             }
-            switchRow("Playback test", "Use a moving dot to test the widgetâ€™s frame sequence.", testPlayback) {
-                testPlayback = it
-                show(Screen.PREVIEW)
-            }
         }
         option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.PREVIEW)
         button(body, "Animation settings", quiet = true) { show(Screen.SETTINGS) }
@@ -206,17 +229,17 @@ class MainActivity : Activity() {
     private fun pin() {
         title("A quieter home screen")
         widgetPreview()
-        card("Ready for your home screen", "Klaude requests a 5 Ã— 2 widget. Your Android launcher decides its exact size and position.")
-        card("What happens next", "Confirm placement in Androidâ€™s widget picker.")
+        card("Ready for your home screen", "Klaude requests a 5 × 2 widget. Your Android launcher decides its exact size and position.")
+        card("What happens next", "Confirm placement in Android’s widget picker.")
         button(footer, "Add to home screen", run = ::pinWidget)
         button(footer, "Edit appearance", primary = false) { show(Screen.PREVIEW) }
     }
 
     private fun settings() {
         title("Settings")
-        card("Usage unavailable", "A live Claude usage source is not connected.")
-        switchRow("Use IP time zone", "ipapi.co receives your public IP to find the local time zone. Offline, Klaude uses the device clock when the cached zone expires.", options.getBoolean("ipSky", false)) { enabled ->
-            options.edit().putBoolean("ipSky", enabled).putLong("zoneGeneration", System.nanoTime())
+
+        switchRow("Use local sky", "ipapi.co estimates your area from your IP. Open-Meteo receives rounded coordinates for weather and sunlight. Offline, the sky follows your clock.", options.getBoolean("localSky", false)) { enabled ->
+            options.edit().putBoolean("localSky", enabled).putLong("zoneGeneration", System.nanoTime())
                 .remove("skyZone").remove("zoneAt").remove("zoneAttempt").apply()
             val app = applicationContext
             Thread {
@@ -227,6 +250,15 @@ class MainActivity : Activity() {
         option("Mascot animation", "Small reactions to touch.", "animation", true, Screen.SETTINGS)
         option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.SETTINGS)
         option("Reduced motion", "Keep Klaude still when the widget is tapped.", "reducedMotion", false, Screen.SETTINGS)
+        option("Speaker groove", "Let your pet carry a portable speaker and dance.", "music", false, Screen.SETTINGS)
+        title("Support us")
+        for ((label, url) in listOf(
+            "PayPal" to "https://www.paypal.me/heyypramod",
+            "Ko-fi" to "https://ko-fi.com/heypramod",
+            "Website" to "https://heypramod.social",
+            "Instagram" to "https://www.instagram.com/heypramod.of/",
+            "GitHub" to "https://github.com/Heyypramod",
+        )) button(body, label, quiet = true) { openPage(url) }
         button(body, "Disconnect / Wipe Data", quiet = true, run = ::confirmDisconnect)
         button(footer, "Done") { show(Screen.OVERVIEW) }
     }
@@ -245,11 +277,36 @@ class MainActivity : Activity() {
         } else null
         val views = UsageWidget.views(this, -1, usage,
             ambient = options.getBoolean("ambient", true), time = time,
-            clip = if (internalBuild && screen == Screen.PREVIEW && testPlayback) {
-                MascotClip.testMarker(getColor(R.color.klaude_meter_fill))
-            } else null,
             animate = options.getBoolean("animation", true) && !options.getBoolean("reducedMotion", false))
-        preview.addView(views.apply(this, preview), FrameLayout.LayoutParams(-1, -1))
+        val rendered = views.apply(this, preview)
+        val pet = rendered.findViewById<View>(R.id.mascot)
+        var startX = 0f
+        var startY = 0f
+        var stroked = false
+        pet.contentDescription = "Pet your companion"
+        pet.setOnClickListener {
+            sendBroadcast(Intent(this, UsageWidget::class.java).setAction("com.klaude.PET"))
+            pet.announceForAccessibility("Petted")
+        }
+        pet.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.x; startY = event.y; stroked = false
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> if (!stroked && kotlin.math.hypot(event.x-startX, event.y-startY) > dp(18)) {
+                    stroked = true
+                    view.performClick()
+                    view.animate().scaleX(1.08f).scaleY(0.94f).setDuration(100).withEndAction {
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+                    }.start()
+                }
+                MotionEvent.ACTION_UP -> { if (!stroked) view.performClick(); view.parent.requestDisallowInterceptTouchEvent(false) }
+                MotionEvent.ACTION_CANCEL -> view.parent.requestDisallowInterceptTouchEvent(false)
+            }
+            true
+        }
+        preview.addView(rendered, FrameLayout.LayoutParams(-1, -1))
         add(body, preview, 16, dp(148))
     }
 
@@ -286,7 +343,6 @@ class MainActivity : Activity() {
             .setPositiveButton("Wipe data") { _, _ ->
                 val result = runCatching { LocalData.disconnect(this) }
                 showPreviewValues = false
-                testPlayback = false
                 show(Screen.WELCOME)
                 if (result.isFailure) {
                     paragraph("Some local data could not be removed. Try wiping again.")
@@ -300,7 +356,7 @@ class MainActivity : Activity() {
         val provider = ComponentName(this, UsageWidget::class.java)
         val manager = AppWidgetManager.getInstance(this)
         if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
-            paragraph("Open your launcherâ€™s widget picker and add Klaude.")
+            paragraph("Open your launcher’s widget picker and add Klaude.")
         }
     }
 

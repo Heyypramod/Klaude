@@ -1,7 +1,15 @@
-# Klaude - The Uses Tracker
+# Klaude
 
-Android app and 5 Ã— 2 home-screen widget for Claude usage. The published v0.1.0 preview used sample quotas. Current development builds show usage as unavailable until a supported live source is connected.
+An Android home-screen companion for the Claude 5h and 7d usage windows. Choose a 2 � 2, 4 � 2, or 4 � 4 widget. The wide layout also resizes to 5 � 2. Light and dark palettes follow the device.
 
-Open the repository in Android Studio with JDK 17 and Android SDK 35. Sync Gradle, then run the `app` configuration on an Android device or emulator. To build from the command line, use `./gradlew :app:assembleDebug` or `gradlew.bat :app:assembleDebug` on Windows.
+## Get your usage onto the widget
 
-Tap the ember on the widget to pet it. It alternates hops and kisses, remembers care locally, and slows down after long absences. The sky and coffee routine follow device time by default. Settings offers an optional public-IP timezone lookup through ipapi.co over HTTPS. Only the time zone is cached for up to a day. Sky effects are illustrative. Debug builds offer synthetic quotas and frame playback under Choose widget appearance. The home-screen widget never sends preview quotas to the launcher. The vault tests use synthetic credentials and run on an Android emulator in CI. **Disconnect / Wipe Data** clears local usage and resets the widget to its disconnected state.
+Sign in using Anthropic�s official Claude Code client. Configure its status line to run `python /path/to/export_usage.py /path/to/klaude-usage.json`, using the included [exporter](tools/export_usage.py). Choose an existing private output directory. If you already use a status line, integrate the exporter with your existing script. After an API response, transfer the quota file privately to your Android device and select **Import quota file** in Klaude. Repeat to update usage. The file contains only percentages, reset times, and capture time. Expired windows disappear on refresh. [Claude Code status line documentation](https://code.claude.com/docs/en/statusline)
+
+## Pet and sky
+
+Tap the widget pet, or stroke it in the appearance preview. The pet�s energy changes across the day. Weekends add a cap, and Settings enables a portable speaker. The optional local sky uses ipapi.co for IP geolocation and [Open-Meteo](https://open-meteo.com/) for weather and sunrise/sunset. It requests no Android location permission. The lunar phase is approximate.
+
+## Development
+
+Build with JDK 17 and SDK 35 using `./gradlew :app:assembleDebug`. The Android CI workflow validates the Keystore vault, quota boundary and widget rendering on an API 35 emulator. The screenshots use illustrative quota exports. Disconnect / Wipe Data clears the local vault and pet settings.
