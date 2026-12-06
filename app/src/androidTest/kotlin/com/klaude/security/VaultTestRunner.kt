@@ -464,9 +464,13 @@ class VaultTestRunner : Instrumentation() {
         LocalData.disconnect(context)
         connect(context)
         val now = Instant.now()
-        QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
         check(Prefs.of(context).edit().putString("provider", "CLAUDE").commit())
         EnvStore.setManual(context, GeoPoint(51.5, -0.1))
+        // Two captures with the session rising, so Mochi is awake and roaming for the screenshots.
+        QuotaImport.save(context, claudeFile(now.minus(Duration.ofMinutes(15)), 55, now.epochSecond + 8040, 38, now.epochSecond + 288000))
+        PetHost.send(context, PetEvent.QuotaChanged, now.minusSeconds(60))
+        QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
+        PetHost.send(context, PetEvent.QuotaChanged, now)
         PetHost.send(context, PetEvent.Tap, now.minusSeconds(30))
     }
 

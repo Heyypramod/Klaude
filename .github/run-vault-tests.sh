@@ -100,7 +100,7 @@ open_screen PREVIEW; shot app-preview-light
 tap_text "Large" && sleep 2 && shot app-preview-large
 tap_text "Square" && sleep 2 && shot app-preview-square
 open_screen SETTINGS 2; shot app-settings
-for n in 2 3 4; do a shell input swipe "$mochi_x" "$(px 560)" "$mochi_x" "$(px 160)" 400; sleep 1; shot "app-settings-$n"; done
+for n in 2 3 4; do a shell input swipe "$mochi_x" "$(px 420)" "$mochi_x" "$(px 140)" 600; sleep 1; shot "app-settings-$n"; done
 a shell cmd uimode night yes; sleep 2
 open_screen PREVIEW; shot app-preview-dark
 open_screen OVERVIEW 4; shot app-overview-dark
@@ -116,8 +116,10 @@ else
   echo "pin dialog: button not found"
 fi
 
-# 3. Interaction with Mochi in the app.
+# 3. Interaction with Mochi in the app. The seed left a rising session, so Mochi is roaming.
 open_screen OVERVIEW 4; shot app-overview-light
+sleep 9; shot app-overview-roam-2
+sleep 9; shot app-overview-roam-3
 a shell input tap "$mochi_x" "$mochi_y"; sleep 2; shot app-overview-tap
 tap_text "Hug" && sleep 3 && shot app-overview-hug
 tap_text "Focus" && sleep 4 && shot app-overview-focus
@@ -144,6 +146,11 @@ sleep 2
 a wait-for-device
 a pull /sdcard/klaude-demo.mp4 captures/klaude-demo.mp4
 a logcat -d > captures/logcat.txt
+# A contact sheet of the recording, one frame every 3 seconds, for review without the video file.
+if [ -s captures/klaude-demo.mp4 ] && command -v ffmpeg > /dev/null; then
+  mkdir -p /tmp/frames && ffmpeg -loglevel error -i captures/klaude-demo.mp4 -vf "fps=1/3,scale=240:-1" /tmp/frames/f%02d.png
+  montage /tmp/frames/f*.png -tile 7x -geometry +4+4 -background '#888' captures/recording-sheet.png
+fi
 kill "$memmon"
 echo "---- host memory (last 15 samples) ----"; tail -15 captures/host-mem.txt
 echo "---- kernel messages ----"; sudo dmesg 2>/dev/null | tail -40 | tee captures/dmesg.txt
@@ -161,7 +168,7 @@ montage captures/pose-*.png -tile 4x -geometry +8+8 -background '#8a8a8a' captur
 montage captures/before-*.png -tile 3x -geometry +12+12 -background '#8a8a8a' captures/sheet-before.png
 
 # Compressed review copies in the job log (base64 JPEG between markers), for reviewers without artifact access.
-for f in sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
+for f in recording-sheet app-overview-roam-2 app-overview-roam-3 app-overview-focus app-settings-4 sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
          app-overview-hug app-overview-dark app-preview-light app-preview-large app-preview-dark app-settings app-settings-2 \
          app-settings-3 app-pin pin-dialog home-screen-widget wide-system-light wide-system-dark hearts-1.75 hearts-0.5; do
   [ -s "captures/$f.png" ] || continue
