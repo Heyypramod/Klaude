@@ -141,24 +141,32 @@ class MainActivity : Activity() {
         }
         header.addView(first, LinearLayout.LayoutParams(0, -2, 1f))
         if (next == Screen.WELCOME || next == Screen.PIN) {
-            header.addView(label("KLAUDE · CLAUDE", 11, R.color.klaude_muted, true))
+            header.addView(label("KLAUDE Â· CLAUDE", 11, R.color.klaude_muted, true))
         }
         add(body, header, 0)
     }
 
     private fun welcome() {
-        title("A little clarity.\nMore room to create.")
-        paragraph("See how much Claude you’ve used—and when each window resets.")
-        card("5h session · 7d weekly", "Two independent windows. One quiet place to check them.")
-        button(footer, "View usage") { show(Screen.OVERVIEW) }
+        title("Check your Claude limits")
+        paragraph("Sign in on Claude’s usage page to see your session and weekly limits. Klaude cannot sync those values automatically.")
+        button(footer, "Open Claude usage", run = ::openClaudeUsage)
+        button(footer, "Set up widget", primary = false) { show(Screen.PREVIEW) }
         add(footer, label(getString(R.string.app_name), 12, R.color.klaude_muted), 8)
+    }
+
+    private fun openClaudeUsage() {
+        val page = android.net.Uri.parse("https://claude.ai/settings/usage")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, page).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: android.content.ActivityNotFoundException) {
+            paragraph("Open claude.ai/settings/usage in your browser.")
+        }
     }
 
     private fun overview() {
         title("Your usage")
         card("Usage unavailable", "A live Claude usage source is not connected.")
-        card("5h session", "Reset unavailable")
-        card("7d weekly", "Reset unavailable")
+        button(body, "Open Claude usage", run = ::openClaudeUsage)
         button(footer, "Choose widget appearance") { show(Screen.PREVIEW) }
         val row = LinearLayout(this)
         row.addView(action("Settings", false) { show(Screen.SETTINGS) },
@@ -185,7 +193,7 @@ class MainActivity : Activity() {
                 showPreviewValues = it
                 show(Screen.PREVIEW)
             }
-            switchRow("Playback test", "Use a moving dot to test the widget’s frame sequence.", testPlayback) {
+            switchRow("Playback test", "Use a moving dot to test the widgetâ€™s frame sequence.", testPlayback) {
                 testPlayback = it
                 show(Screen.PREVIEW)
             }
@@ -198,8 +206,8 @@ class MainActivity : Activity() {
     private fun pin() {
         title("A quieter home screen")
         widgetPreview()
-        card("Ready for your home screen", "Klaude requests a 5 × 2 widget. Your Android launcher decides its exact size and position.")
-        card("What happens next", "Confirm placement in Android’s widget picker.")
+        card("Ready for your home screen", "Klaude requests a 5 Ã— 2 widget. Your Android launcher decides its exact size and position.")
+        card("What happens next", "Confirm placement in Androidâ€™s widget picker.")
         button(footer, "Add to home screen", run = ::pinWidget)
         button(footer, "Edit appearance", primary = false) { show(Screen.PREVIEW) }
     }
@@ -283,7 +291,7 @@ class MainActivity : Activity() {
         val provider = ComponentName(this, UsageWidget::class.java)
         val manager = AppWidgetManager.getInstance(this)
         if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
-            paragraph("Open your launcher’s widget picker and add Klaude.")
+            paragraph("Open your launcherâ€™s widget picker and add Klaude.")
         }
     }
 

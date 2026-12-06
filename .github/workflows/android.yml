@@ -28,7 +28,7 @@ jobs:
         run: |
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: Assemble Android APKs
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:assembleDebugAndroidTest
       - name: Check packaged permissions
         run: |
           for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
@@ -38,6 +38,10 @@ jobs:
               exit 1
             fi
           done
+      - name: Verify release build type
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > release-badging.txt
+          if grep -Fxq application-debuggable release-badging.txt; then exit 1; fi
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -52,6 +56,6 @@ jobs:
           script: bash .github/run-vault-tests.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: klaude-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: klaude-release-unsigned
+          path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
