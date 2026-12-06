@@ -5,7 +5,7 @@ Results use the spec's three values: **PASS** (the test was run and passed), **F
 ## Where the evidence comes from
 
 - **Mochi JVM tests:** 66 tests in the Mochi repository (`ArtTest` 18, `CodecTest` 3, `EnvTest` 10, `HappinessTest` 9, `PetEngineTest` 26). All passed locally (latest commit 91e09db). Mochi's GitHub CI result for each commit is shown on its Actions page.
-- **Klaude on-device tests:** `VaultTestRunner`, 10 tests, on the CI Android 15 (API 35) emulator. Every run in this round passed all 10 (runs 47630140804, 47654626971, 47657735705, 47658420406, 47664824184, 47665798589 and 47666809769).
+- **Klaude on-device tests:** `VaultTestRunner`, 10 tests, on the CI Android 15 (API 35) emulator. Every run in this round passed all 10 (runs 47630140804, 47654626971, 47657735705, 47658420406, 47664824184, 47665798589, 47666809769 and 47667774522).
 - **Captures:** widget renders made on the device by `captureWidgetSizes` at 420 dpi, and app screenshots taken over adb. They were reviewed from the job log, which holds compressed review copies (see `.github/run-vault-tests.sh`).
 - **Not available:** a physical phone, other launchers, battery and memory profiling.
 
@@ -26,7 +26,7 @@ Results use the spec's three values: **PASS** (the test was run and passed), **F
 | Light-theme appearance | PASS | `sheet-light.jpg` |
 | Dark-theme appearance | PASS | `sheet-dark.jpg` |
 | Actual widget-size appearance | PASS | the real widget placed on the emulator's home screen through Android's pin dialog (`pin-dialog.jpg`, `home-screen-widget.jpg`) |
-| Mochi asleep while usage is still, roaming while it rises | PASS | widget: `*-fresh` asleep in a nightcap mid-platform and `*-roaming` awake at different spots. App: asleep after one import (`app-overview-asleep.jpg`, run 47664824184) and awake after a rising pair (run 47666809769). The home-screen widget showed Mochi asleep in one run and roaming at the right of the platform in the other |
+| Mochi asleep while usage is still, roaming while it rises | PASS | widget: `*-fresh` asleep in a nightcap mid-platform and `*-roaming` awake at different spots. App: asleep after one import (`app-overview-asleep.jpg`, run 47664824184) and awake and roaming after a rising pair (`app-overview-roaming.jpg`, three screenshots 9 s apart, run 47667774522). The home-screen widget showed Mochi asleep in one run and roaming at the right of the platform in the other |
 
 ## 21.2 Animation
 
