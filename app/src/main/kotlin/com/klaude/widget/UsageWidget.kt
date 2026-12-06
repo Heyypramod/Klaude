@@ -7,6 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import com.klaude.MainActivity
@@ -18,6 +21,11 @@ import java.time.LocalDateTime
 class UsageWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { render(context, manager, it) }
+        updateClock(context, manager)
+    }
+
+    override fun onDisabled(context: Context) {
+        WidgetClock.updateSchedule(context, false)
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
@@ -29,26 +37,84 @@ class UsageWidget : AppWidgetProvider() {
         if (intent.action != WAVE || !SampleUsage(context).isEnabled()) return
         val manager = AppWidgetManager.getInstance(context)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (id in manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java))) {
-            val pending = goAsync()
-            render(context, manager, id, tapped = true)
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                try {
-                    render(context, manager, id)
-                } finally {
-                    pending.finish()
-                }
-            }, 1400)
+        if (id !in manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java))) return
+        if (!activeGreetings.add(id)) return
+        render(context, manager, id)
+        if (!allowsMotion(context)) {
+            activeGreetings.remove(id)
+            return
         }
+        val pending = goAsync()
+        val started = SystemClock.uptimeMillis()
+        val scene = currentScene()
+        handler.post(object : Runnable {
+            override fun run() {
+                var continues = false
+                try {
+                    if (!SampleUsage(context).isEnabled() || !allowsMotion(context)) return
+                    val elapsed = SystemClock.uptimeMillis() - started
+                    if (elapsed >= GREETING_MS) {
+                        render(context, manager, id)
+                        return
+                    }
+                    val frame = WidgetArt.greetingFrame(context, scene.pose, scene.time == TimeOfDay.NIGHT,
+                        elapsed.toFloat() / GREETING_MS)
+                    manager.partiallyUpdateAppWidget(id, RemoteViews(context.packageName, R.layout.usage_widget).apply {
+                        setImageViewBitmap(R.id.mascot, frame)
+                    })
+                    continues = handler.postDelayed(this, 90)
+                } finally {
+                    if (!continues) {
+                        activeGreetings.remove(id)
+                        pending.finish()
+                    }
+                }
+            }
+        })
     }
 
     companion object {
         private const val WAVE = "com.klaude.widget.WAVE"
+        internal const val GREETING_MS = 1450L
+        private val handler = Handler(Looper.getMainLooper())
+        private val activeGreetings = mutableSetOf<Int>()
+
+        private data class Scene(val time: TimeOfDay, val pose: Int)
+
+        internal fun allowsMotion(context: Context): Boolean {
+            val settings = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
+            return settings.getBoolean("animation", true) && !settings.getBoolean("reducedMotion", false)
+        }
+
+        private fun currentScene(): Scene {
+            val local = LocalDateTime.now()
+            val time = when (local.hour) {
+                in 5..9 -> TimeOfDay.MORNING
+                in 10..16 -> TimeOfDay.DAY
+                in 17..20 -> TimeOfDay.EVENING
+                else -> TimeOfDay.NIGHT
+            }
+            val state = mascotState(time, local.dayOfWeek.value >= 6, false, false)
+            val pose = when {
+                state.hasCoffee -> 10
+                state.weekend -> 7
+                time == TimeOfDay.MORNING -> 8
+                time == TimeOfDay.EVENING -> 9
+                else -> 0
+            }
+            return Scene(time, pose)
+        }
 
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java))
                 .forEach { render(context, manager, it) }
+            updateClock(context, manager)
+        }
+
+        private fun updateClock(context: Context, manager: AppWidgetManager) {
+            val hasWidget = manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java)).isNotEmpty()
+            WidgetClock.updateSchedule(context, hasWidget && SampleUsage(context).isEnabled())
         }
 
         fun showDisconnected(context: Context) {
@@ -57,7 +123,7 @@ class UsageWidget : AppWidgetProvider() {
                 .forEach { id -> manager.updateAppWidget(id, views(context, id, null)) }
         }
 
-        private fun render(context: Context, manager: AppWidgetManager, id: Int, tapped: Boolean = false) {
+        private fun render(context: Context, manager: AppWidgetManager, id: Int) {
             val sample = SampleUsage(context)
             if (!sample.isEnabled()) {
                 manager.updateAppWidget(id, views(context, id, null))
@@ -65,31 +131,15 @@ class UsageWidget : AppWidgetProvider() {
             }
             val now = Instant.now()
             val usage = WidgetUsage.from(sample.snapshot(now), now)
-            val local = LocalDateTime.now()
-            val time = when (local.hour) {
-                in 5..9 -> TimeOfDay.MORNING
-                in 10..16 -> TimeOfDay.DAY
-                in 17..20 -> TimeOfDay.EVENING
-                else -> TimeOfDay.NIGHT
-            }
+            val scene = currentScene()
             val settings = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
-            val reduced = settings.getBoolean("reducedMotion", false) || !settings.getBoolean("animation", true)
-            val state = mascotState(time, local.dayOfWeek.value >= 6, false, reduced, tapped)
-            val pose = when {
-                state.reaction == MascotReaction.WAVE -> 3
-                state.reaction == MascotReaction.MUG_GREETING -> 15
-                state.hasCoffee -> 10
-                state.weekend -> 7
-                time == TimeOfDay.MORNING && !reduced -> 8
-                time == TimeOfDay.EVENING -> 9
-                else -> 0
-            }
-            manager.updateAppWidget(id, views(context, id, usage, pose, settings.getBoolean("ambient", true), state.hasCoffee))
+            manager.updateAppWidget(id, views(context, id, usage, scene.pose,
+                settings.getBoolean("ambient", true), scene.time))
         }
 
         internal fun views(
             context: Context, id: Int, usage: WidgetUsage?, pose: Int = 0, ambient: Boolean = true,
-            night: Boolean = false,
+            time: TimeOfDay = TimeOfDay.DAY,
         ): RemoteViews {
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).putExtra("overview", true),
@@ -104,8 +154,12 @@ class UsageWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_status, if (usage == null) "Claude · Disconnected" else "Klaude · Claude")
                 setViewVisibility(R.id.widget_sample, if (usage == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.atmosphere, if (usage == null || !ambient) View.GONE else View.VISIBLE)
-                setInt(R.id.atmosphere, "setBackgroundResource",
-                    if (night) R.drawable.widget_atmosphere_night else R.drawable.widget_atmosphere_day)
+                setInt(R.id.atmosphere, "setBackgroundResource", when (time) {
+                    TimeOfDay.MORNING -> R.drawable.widget_atmosphere_morning
+                    TimeOfDay.DAY -> R.drawable.widget_atmosphere_day
+                    TimeOfDay.EVENING -> R.drawable.widget_atmosphere_evening
+                    TimeOfDay.NIGHT -> R.drawable.widget_atmosphere_night
+                })
                 setViewVisibility(R.id.widget_quotas, if (usage == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.mascot, if (usage == null) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.session, usage?.session?.text?.substringBefore(" · ").orEmpty())

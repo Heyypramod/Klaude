@@ -1,5 +1,8 @@
 package com.klaude
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
@@ -15,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -24,6 +28,7 @@ import android.widget.TextView
 import com.klaude.security.LocalData
 import com.klaude.usage.QuotaPeriod
 import com.klaude.widget.UsageWidget
+import com.klaude.widget.TimeOfDay
 import com.klaude.widget.WidgetArt
 import com.klaude.widget.WidgetUsage
 import java.time.Instant
@@ -37,6 +42,7 @@ class MainActivity : Activity() {
     private var screen = Screen.WELCOME
     private var previewPose = 0
     private var weekendPreview = false
+    private var greeting: ValueAnimator? = null
     private val inter by lazy { resources.getFont(R.font.inter) }
     private val interSemibold by lazy {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(inter, 600, false)
@@ -82,11 +88,14 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        greeting?.cancel()
         timer.removeCallbacks(tick)
         super.onStop()
     }
 
     private fun show(next: Screen) {
+        greeting?.cancel()
+        greeting = null
         screen = next
         countdowns.clear()
         val page = column().apply {
@@ -207,7 +216,7 @@ class MainActivity : Activity() {
             weekendPreview = it
             show(Screen.PREVIEW)
         }
-        option("Ambient effects", "Local light and quiet clouds.", "ambient", true, Screen.PREVIEW)
+        option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.PREVIEW)
         button(body, "Animation settings", quiet = true) { show(Screen.SETTINGS) }
         button(footer, "Use this appearance") { show(Screen.PIN) }
     }
@@ -225,7 +234,7 @@ class MainActivity : Activity() {
         title("Settings")
         card("Claude · Sample data", "Offline demo")
         option("Mascot animation", "Small reactions to touch.", "animation", true, Screen.SETTINGS)
-        option("Ambient effects", "Local light and quiet clouds.", "ambient", true, Screen.SETTINGS)
+        option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.SETTINGS)
         option("Reduced motion", "Keep Klaude still when the widget is tapped.", "reducedMotion", false, Screen.SETTINGS)
         button(body, "Disconnect / Wipe Data", quiet = true, run = ::confirmDisconnect)
         button(footer, "Done") { show(Screen.OVERVIEW) }
@@ -257,9 +266,34 @@ class MainActivity : Activity() {
         val now = Instant.now()
         val preview = FrameLayout(this)
         val pose = if (weekendPreview && previewPose != 10) 7 else previewPose
+        val time = when (previewPose) {
+            8 -> TimeOfDay.MORNING
+            9 -> TimeOfDay.EVENING
+            10 -> TimeOfDay.NIGHT
+            else -> TimeOfDay.DAY
+        }
         val views = UsageWidget.views(this, -1, WidgetUsage.from(sample.snapshot(now), now),
-            pose, options.getBoolean("ambient", true), previewPose == 10)
-        preview.addView(views.apply(this, preview), FrameLayout.LayoutParams(-1, -1))
+            pose, options.getBoolean("ambient", true), time)
+        val widget = views.apply(this, preview)
+        preview.addView(widget, FrameLayout.LayoutParams(-1, -1))
+        widget.findViewById<ImageView>(R.id.mascot).setOnClickListener { view ->
+            if (!UsageWidget.allowsMotion(this) || greeting?.isRunning == true) return@setOnClickListener
+            val mascot = view as ImageView
+            greeting = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = UsageWidget.GREETING_MS
+                interpolator = LinearInterpolator()
+                addUpdateListener { animation ->
+                    val progress = animation.animatedValue as Float
+                    mascot.setImageBitmap(WidgetArt.greetingFrame(this@MainActivity, pose, time == TimeOfDay.NIGHT, progress))
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        mascot.setImageBitmap(WidgetArt.mascot(this@MainActivity, pose))
+                    }
+                })
+                start()
+            }
+        }
         add(body, preview, 16, dp(148))
     }
 

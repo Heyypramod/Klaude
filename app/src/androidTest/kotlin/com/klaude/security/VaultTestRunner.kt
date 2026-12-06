@@ -2,6 +2,7 @@ package com.klaude.security
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.app.job.JobScheduler
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -14,6 +15,7 @@ import com.klaude.usage.QuotaWindow
 import com.klaude.usage.UsageSnapshot
 import com.klaude.widget.WidgetUsage
 import com.klaude.widget.UsageWidget
+import com.klaude.widget.WidgetClock
 import java.io.File
 import java.security.KeyStore
 import java.time.Instant
@@ -90,6 +92,9 @@ class VaultTestRunner : Instrumentation() {
         val demo = SampleUsage(context)
         demo.enable()
         demo.snapshot()
+        val scheduler = checkNotNull(context.getSystemService(JobScheduler::class.java))
+        WidgetClock.updateSchedule(context, true)
+        check(scheduler.getPendingJob(LocalData.USAGE_REFRESH_JOB_ID) != null)
         LocalData.disconnect(context)
         LocalData.disconnect(context)
         check(vault.read(LocalVault.Entry.CREDENTIAL) == LocalVault.Read.Missing)
@@ -97,6 +102,7 @@ class VaultTestRunner : Instrumentation() {
         check(!keys().containsAlias(LocalVault.KEY_ALIAS))
         check(!File(context.noBackupFilesDir, "vault").exists())
         check(!demo.isEnabled())
+        check(scheduler.getPendingJob(LocalData.USAGE_REFRESH_JOB_ID) == null)
         check(context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE).all.isEmpty())
         val snapshot = UsageSnapshot(
             mapOf(QuotaPeriod.SESSION to QuotaWindow("5h", 62, null)),

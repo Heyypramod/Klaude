@@ -16,5 +16,8 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/usage_widget" />
         </receiver>
+        <service android:name=".widget.WidgetClock"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>
