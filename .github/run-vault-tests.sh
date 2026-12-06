@@ -1,9 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+mkdir -p captures
+# Before: the pre-redesign checkpoint's own widget captures, from its own test runner.
+if [ -f before/app/build/outputs/apk/debug/app-debug.apk ]; then
+  adb install -r before/app/build/outputs/apk/debug/app-debug.apk
+  adb install -r before/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  adb shell am instrument -w -r com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r' > captures/before-instrumentation.txt || true
+  for mode in light dark; do for size in square wide large; do
+    adb exec-out run-as com.klaude cat "files/$size-$mode.png" > "captures/before-$size-$mode.png" || true
+  done; done
+  timeout 60 adb shell am start -W -n com.klaude/.MainActivity --ez overview true || true
+  sleep 2
+  adb exec-out screencap -p > captures/before-app-overview.png || true
+  adb uninstall com.klaude.test || true
+  adb uninstall com.klaude || true
+fi
+
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-mkdir -p captures
 output=$(adb shell am instrument -w -r com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r')
 printf '%s\n' "$output" | tee captures/instrumentation-report.txt
 
@@ -17,25 +32,37 @@ test "$(grep -c '^PASS ' <<< "$output")" -eq 10
 if grep -q '^FAIL ' <<< "$output"; then exit 1; fi
 
 # ---- App screenshots and a screen recording ------------------------------------------------------
+# Everything below is evidence gathering. A failure here is logged, never fatal: the tests above decide
+# the job. Each adb call has a timeout so a dropped connection cannot hang the run.
+set +e +o pipefail
+a() { timeout 60 adb "$@"; }
+shot() { a wait-for-device; a exec-out screencap -p > "captures/$1.png" && echo "captured $1" || echo "capture failed: $1"; }
+a logcat -c
+
 # Synthetic, test-only usage so the screens have something to show.
-adb shell am instrument -w -e seed true com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r' | tee -a captures/instrumentation-report.txt | grep -q SEEDED
+a shell am instrument -w -e seed true com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r' | tee -a captures/instrumentation-report.txt
 
-# The emulator runner disables animations; turn them back on so Mochi moves in the recording.
-for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$s" 1; done
-density=$(adb shell wm density | tr -d '\r' | awk '{print $NF}' | tail -1)
-size=$(adb shell wm size | tr -d '\r' | awk '{print $NF}' | tail -1)
-width=${size%x*}
+# The emulator runner disables animations; turn them back on so Mochi moves.
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do a shell settings put global "$s" 1; done
+density=$(a shell wm density | tr -d '\r' | awk '{print $NF}' | tail -1); density=${density:-160}
+size=$(a shell wm size | tr -d '\r' | awk '{print $NF}' | tail -1)
+width=${size%x*}; width=${width:-320}
 px() { echo $(( $1 * density / 160 )); }
+mochi_x=$(( width / 2 )); mochi_y=$(px 250)
 
-# Taps the centre of the first view whose text or description matches $1. Best effort.
+# Taps the centre of the first view whose text or description contains $1. Best effort.
 tap_text() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || return 1
-  adb exec-out cat /sdcard/ui.xml > /tmp/ui.xml
+  a shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || return 1
+  a exec-out cat /sdcard/ui.xml > /tmp/ui.xml || return 1
   local xy
   xy=$(python3 - "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 want = sys.argv[1].lower()
-for n in ET.parse('/tmp/ui.xml').iter('node'):
+try:
+    nodes = ET.parse('/tmp/ui.xml').iter('node')
+except Exception:
+    sys.exit(0)
+for n in nodes:
     if want in (n.get('text', '') + ' ' + n.get('content-desc', '')).lower():
         a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
         print((a + c) // 2, (b + d) // 2)
@@ -43,57 +70,62 @@ for n in ET.parse('/tmp/ui.xml').iter('node'):
 PY
 )
   [ -n "$xy" ] || return 1
-  adb shell input tap $xy
+  a shell input tap $xy
 }
+open_screen() { a shell am start -W -n com.klaude/.MainActivity --es screen "$1" > /dev/null; sleep "${2:-3}"; }
 
-adb shell cmd uimode night no
-adb shell am force-stop com.klaude
-adb shell screenrecord --time-limit 60 --bit-rate 6000000 /sdcard/klaude-demo.mp4 &
-recorder=$!
-sleep 1
-adb shell am start -W -n com.klaude/.MainActivity --es screen OVERVIEW
-sleep 3
-adb exec-out screencap -p > captures/app-overview-light.png
-mochi_x=$(( width / 2 )); mochi_y=$(px 250)
-adb shell input tap "$mochi_x" "$mochi_y"; sleep 2
-adb exec-out screencap -p > captures/app-overview-tap.png
-adb shell input swipe $(( mochi_x - $(px 60) )) "$mochi_y" $(( mochi_x + $(px 60) )) "$mochi_y" 500; sleep 3
-tap_text "Hug" && sleep 3 && adb exec-out screencap -p > captures/app-overview-hug.png || true
-tap_text "Coffee" && sleep 4 || true
-tap_text "Focus" && sleep 4 && adb exec-out screencap -p > captures/app-overview-focus.png || true
-adb shell am start -W -n com.klaude/.MainActivity --es screen PREVIEW; sleep 3
-adb exec-out screencap -p > captures/app-preview-light.png
-tap_text "Large" && sleep 2 && adb exec-out screencap -p > captures/app-preview-large.png || true
-adb shell am start -W -n com.klaude/.MainActivity --es screen SETTINGS; sleep 2
-adb exec-out screencap -p > captures/app-settings.png
-adb shell input swipe "$mochi_x" $(px 600) "$mochi_x" $(px 150) 400; sleep 1
-adb exec-out screencap -p > captures/app-settings-2.png
-adb shell input swipe "$mochi_x" $(px 600) "$mochi_x" $(px 150) 400; sleep 1
-adb exec-out screencap -p > captures/app-settings-3.png
-adb shell cmd uimode night yes; sleep 2
-adb shell am start -W -n com.klaude/.MainActivity --es screen OVERVIEW; sleep 4
-adb exec-out screencap -p > captures/app-overview-dark.png
-adb shell am start -W -n com.klaude/.MainActivity --es screen PREVIEW; sleep 3
-adb exec-out screencap -p > captures/app-preview-dark.png
-adb shell cmd uimode night no; sleep 1
-# Try to place the real widget on the home screen through Android's pin dialog (launcher dependent).
-adb shell am start -W -n com.klaude/.MainActivity --es screen PIN; sleep 2
+# 1. Still screenshots, without a recorder running.
+a shell cmd uimode night no
+a shell am force-stop com.klaude
+a shell am start -W -n com.klaude/.MainActivity > /dev/null; sleep 2; shot onboarding
+open_screen OVERVIEW 4; shot app-overview-light
+a shell input tap "$mochi_x" "$mochi_y"; sleep 2; shot app-overview-tap
+tap_text "Hug" && sleep 3 && shot app-overview-hug
+tap_text "Focus" && sleep 4 && shot app-overview-focus
+open_screen PREVIEW; shot app-preview-light
+tap_text "Large" && sleep 2 && shot app-preview-large
+tap_text "Square" && sleep 2 && shot app-preview-square
+open_screen SETTINGS 2; shot app-settings
+for n in 2 3 4; do a shell input swipe "$mochi_x" "$(px 560)" "$mochi_x" "$(px 160)" 400; sleep 1; shot "app-settings-$n"; done
+a shell cmd uimode night yes; sleep 2
+open_screen OVERVIEW 4; shot app-overview-dark
+open_screen PREVIEW; shot app-preview-dark
+a shell cmd uimode night no; sleep 2
+a logcat -d > captures/logcat-screenshots.txt
+
+# 2. The real widget on the home screen through Android's pin dialog (launcher dependent).
+open_screen PIN 2
 if tap_text "Add to home screen"; then
-  sleep 2
-  adb exec-out screencap -p > captures/pin-dialog.png
-  tap_text "Add automatically" || tap_text "Add" || true
-  sleep 3
-  adb shell input keyevent KEYCODE_HOME; sleep 4
-  adb exec-out screencap -p > captures/home-screen-widget.png
+  sleep 2; shot pin-dialog
+  tap_text "Add automatically" || tap_text "Add"
+  sleep 3; a shell input keyevent KEYCODE_HOME; sleep 4; shot home-screen-widget
+else
+  echo "pin dialog: button not found"
 fi
-wait "$recorder" || true
-adb pull /sdcard/klaude-demo.mp4 captures/klaude-demo.mp4 || true
 
-adb shell am force-stop com.klaude
-adb shell am start -W -n com.klaude/.MainActivity
-sleep 1
-adb exec-out screencap -p > captures/onboarding.png
+# 3. A screen recording. The recorder runs in the foreground; taps come from a background subshell.
+a wait-for-device
+a shell am force-stop com.klaude
+(
+  sleep 2; open_screen OVERVIEW 4
+  a shell input tap "$mochi_x" "$mochi_y"; sleep 3
+  a shell input swipe $(( mochi_x - $(px 60) )) "$mochi_y" $(( mochi_x + $(px 60) )) "$mochi_y" 500; sleep 3
+  tap_text "Hug"; sleep 4
+  tap_text "Coffee"; sleep 5
+  tap_text "Play"; sleep 4
+  open_screen PREVIEW 4
+  tap_text "Large"; sleep 3
+) > captures/recording-taps.txt 2>&1 &
+taps=$!
+timeout 60 adb shell screenrecord --time-limit 40 --bit-rate 4000000 /sdcard/klaude-demo.mp4
+echo "screenrecord exit: $?"
+wait "$taps"
+sleep 2
+a wait-for-device
+a pull /sdcard/klaude-demo.mp4 captures/klaude-demo.mp4
+a logcat -d > captures/logcat.txt
 
+# Contact sheets for review.
 convert -size 1080x1350 xc:'#F8F3ED' \
   '(' captures/wide-light.png -resize 940x ')' -gravity center -geometry +0-255 -composite \
   '(' captures/wide-dark.png -resize 940x ')' -gravity center -geometry +0+255 -composite captures/social-portrait.png
@@ -101,4 +133,6 @@ for theme in light dark; do
   montage captures/*-"$theme"-fresh.png captures/*-"$theme"-stale.png captures/*-"$theme"-near-limit.png \
     captures/*-"$theme"-rain.png captures/*-"$theme"-nodata.png -tile 3x -geometry +12+12 -background '#8a8a8a' "captures/sheet-$theme.png"
 done
-montage captures/pose-*.png -tile 2x -geometry +12+12 -background '#8a8a8a' captures/sheet-poses.png
+montage captures/pose-*.png -tile 4x -geometry +8+8 -background '#8a8a8a' captures/sheet-poses.png
+montage captures/before-*.png -tile 3x -geometry +12+12 -background '#8a8a8a' captures/sheet-before.png
+exit 0

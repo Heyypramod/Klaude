@@ -63,15 +63,15 @@ data class WidgetModel(
             val p = usage.provider
             val defaultSession = if (p == Provider.CLAUDE) WindowLabels.SESSION else "Session"
             if (disconnected) return WidgetModel("${p.label} · Disconnected", "", "", "", null, "", "", "", null,
-                "Open Klaude to import usage", Freshness.UNAVAILABLE, true)
+                "Open Klaude to import", Freshness.UNAVAILABLE, true)
             val snap = usage.snapshot
-            if (usage.freshness == Freshness.UNAVAILABLE || snap == null) return WidgetModel(p.label,
+            if (usage.freshness == Freshness.UNAVAILABLE || snap == null) return WidgetModel("${p.label} Usage",
                 defaultSession, "–", "No data", null, WindowLabels.WEEKLY, "–", "No data", null,
-                "No usage imported yet", Freshness.UNAVAILABLE, false)
+                "", Freshness.UNAVAILABLE, false)
             val s = snap.windows[QuotaPeriod.SESSION]
             val w = snap.windows[QuotaPeriod.WEEKLY]
             return WidgetModel(
-                status = p.label,
+                status = "${p.label} Usage",
                 sessionLabel = s?.label ?: defaultSession,
                 sessionPercent = s?.let { "${it.usedPercent}%" } ?: "–",
                 sessionReset = s?.resetLabel(now) ?: "No current window",

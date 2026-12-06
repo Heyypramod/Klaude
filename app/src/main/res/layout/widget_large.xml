@@ -9,6 +9,9 @@
             <TextView android:id="@+id/widget_status" android:layout_width="0dp" android:layout_weight="1"
                 android:layout_height="wrap_content" android:text="Claude" android:textSize="14sp"
                 style="@style/KlaudeWidgetLabel" />
+            <TextView android:id="@+id/widget_updated" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:maxLines="1"
+                android:ellipsize="end" android:visibility="gone" style="@style/KlaudeWidgetMeta" />
             <ImageView android:id="@+id/hearts" android:layout_width="66dp" android:layout_height="20dp"
                 android:scaleType="fitCenter" />
         </LinearLayout>
@@ -46,8 +49,5 @@
                     style="@style/KlaudeWidgetMeta" />
             </LinearLayout>
         </LinearLayout>
-        <TextView android:id="@+id/widget_updated" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="4dp" android:visibility="gone"
-            style="@style/KlaudeWidgetMeta" />
     </LinearLayout>
 </FrameLayout>

@@ -36,7 +36,8 @@ object StageArt {
         val barTop = barBottom - barH
         val left = pad; val right = w - pad
         // Mochi needs about VIEW_H − GROUND_MARGIN units of headroom above the bar.
-        val unit = (barTop - pad * 0.5f) / (MochiArt.VIEW_H - MochiArt.GROUND_MARGIN)
+        // On tall stages he is capped by width, so he never outgrows the numbers (spec §13.4).
+        val unit = minOf((barTop - pad * 0.5f) / (MochiArt.VIEW_H - MochiArt.GROUND_MARGIN), w / 560f)
         val half = 85f * unit
         val f = (fraction ?: 0.72f).coerceIn(0f, 1f)
         // He stands near the end of the fill, but never hangs off the platform.

@@ -162,8 +162,10 @@ class PetEngine(val settings: PetSettings = PetSettings(), val zone: ZoneId = Zo
                 react("coffee", null, if (dayPart(now) == DayPart.NIGHT) "late_coffee" else "coffee_sip", Priority.RITUAL, now)
             }
             PetEvent.Celebrate -> {
+                // The first toast of the day is a sip; later ones just raise the can.
+                val again = s.rituals["toast"] == today(now)
                 s = s.copy(rituals = s.rituals + ("toast" to today(now))).rewarded(Reward.DIET_COKE, now)
-                react("toast", null, "coke_sip", Priority.RITUAL, now)
+                react("toast", null, if (again) "coke_raise" else "coke_sip", Priority.RITUAL, now)
             }
             PetEvent.StartFocus -> { s = s.copy(focusSince = now); null }
             PetEvent.EndFocus -> { s = s.copy(focusSince = null); null }

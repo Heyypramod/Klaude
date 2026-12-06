@@ -157,7 +157,7 @@ class VaultTestRunner : Instrumentation() {
             check(widget.findViewById<TextView>(R.id.widget_status)!!.text == "Claude · Disconnected")
             check(widget.findViewById<View>(R.id.widget_quotas)!!.visibility == View.GONE)
             check(widget.findViewById<View>(R.id.hearts)!!.visibility == View.GONE)
-            check(widget.findViewById<TextView>(R.id.widget_updated)!!.text == "Open Klaude to import usage")
+            check(widget.findViewById<TextView>(R.id.widget_updated)!!.text == "Open Klaude to import")
         }
         check(context.getSharedPreferences("mochi", Context.MODE_PRIVATE).all.isEmpty()) { "Rendering recreated the pet" }
     }
@@ -175,6 +175,7 @@ class VaultTestRunner : Instrumentation() {
         val config = android.content.res.Configuration(context.resources.configuration)
         config.uiMode = (config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
             (if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+        config.densityDpi = 420 // a typical phone, so captures are sharp whatever the emulator's density
         val themed = context.createConfigurationContext(config)
         val (layout, w, h) = when (size) {
             "square" -> Triple(R.layout.widget_square, 158, 158)
@@ -311,6 +312,10 @@ class VaultTestRunner : Instrumentation() {
         // Four days away: hearts fade (sleep hours pause it), but never below zero and never to a "death" state.
         val later = PetHost.hearts(context, t0.plus(Duration.ofDays(4)))
         check(later < 3f && later >= 0f) { "$later" }
+        // The gentle rate fades half as fast.
+        check(Prefs.of(context).edit().putString("heartsFade", "GENTLE").commit())
+        check(PetHost.hearts(context, t0.plus(Duration.ofDays(4))) > later)
+        check(Prefs.of(context).edit().remove("heartsFade").commit())
         // Decay can be switched off.
         check(Prefs.of(context).edit().putBoolean("decay", false).commit())
         check(PetHost.hearts(context, t0.plus(Duration.ofDays(4))) == 3f)
@@ -352,7 +357,7 @@ class VaultTestRunner : Instrumentation() {
         check(CodexImport.read(context)?.windows?.size == 2)
         check(Prefs.of(context).edit().putString("provider", "CODEX").commit())
         val frame = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
-        check(frame.model.status == "Codex" && frame.model.sessionPercent == "42%" && frame.model.weeklyPercent == "12%")
+        check(frame.model.status == "Codex Usage" && frame.model.sessionPercent == "42%" && frame.model.weeklyPercent == "12%")
     }
 
     private fun credentials(context: Context, vault: LocalVault) {
@@ -407,7 +412,7 @@ class VaultTestRunner : Instrumentation() {
         check(resetLabel(now.plus(Duration.ofHours(76)), now) == "Resets in 3d 4h")
         check(resetLabel(now.minusSeconds(1), now) == "Reset time unavailable")
         runOnMainSync {
-            for ((usage, visible) in listOf(fresh to View.GONE, stale to View.VISIBLE, none to View.VISIBLE)) {
+            for ((usage, visible) in listOf(fresh to View.GONE, stale to View.VISIBLE, none to View.GONE)) {
                 val frame = UsageWidget.Frame(WidgetModel.of(usage, now), null, 3f, null, now)
                 val view = render(context, "wide", Prefs.ThemeMode.LIGHT, false, frame)
                 check(view.findViewById<View>(R.id.widget_updated)!!.visibility == visible)
