@@ -74,27 +74,30 @@ PY
 }
 open_screen() { a shell am start -W -n com.klaude/.MainActivity --es screen "$1" > /dev/null; sleep "${2:-3}"; }
 
-# 1. Still screenshots, without a recorder running.
+# Host-side evidence in case the emulator dies: memory every 2 s and a continuous logcat on the host.
+( while true; do
+    echo "$(date +%T) used/total MB: $(free -m | awk 'NR==2{print $3"/"$2}') emulator RSS MB: $(ps -o rss= -p "$(pgrep -d, -f qemu-system)" 2>/dev/null | awk '{s+=$1} END {print int(s/1024)}')"
+    sleep 2
+  done ) > captures/host-mem.txt 2>&1 &
+memmon=$!
+timeout 900 adb logcat -v time > captures/logcat-stream.txt 2>&1 &
+
+# 1. Screens that need no tap on Mochi.
 a shell cmd uimode night no
 a shell am force-stop com.klaude
 a shell am start -W -n com.klaude/.MainActivity > /dev/null; sleep 2; shot onboarding
-open_screen OVERVIEW 4; shot app-overview-light
-a shell input tap "$mochi_x" "$mochi_y"; sleep 2; shot app-overview-tap
-tap_text "Hug" && sleep 3 && shot app-overview-hug
-tap_text "Focus" && sleep 4 && shot app-overview-focus
 open_screen PREVIEW; shot app-preview-light
 tap_text "Large" && sleep 2 && shot app-preview-large
 tap_text "Square" && sleep 2 && shot app-preview-square
 open_screen SETTINGS 2; shot app-settings
 for n in 2 3 4; do a shell input swipe "$mochi_x" "$(px 560)" "$mochi_x" "$(px 160)" 400; sleep 1; shot "app-settings-$n"; done
 a shell cmd uimode night yes; sleep 2
-open_screen OVERVIEW 4; shot app-overview-dark
 open_screen PREVIEW; shot app-preview-dark
+open_screen OVERVIEW 4; shot app-overview-dark
 a shell cmd uimode night no; sleep 2
-a logcat -d > captures/logcat-screenshots.txt
 
 # 2. The real widget on the home screen through Android's pin dialog (launcher dependent).
-open_screen PIN 2
+open_screen PIN 2; shot app-pin
 if tap_text "Add to home screen"; then
   sleep 2; shot pin-dialog
   tap_text "Add automatically" || tap_text "Add"
@@ -103,7 +106,14 @@ else
   echo "pin dialog: button not found"
 fi
 
-# 3. A screen recording. The recorder runs in the foreground; taps come from a background subshell.
+# 3. Interaction with Mochi in the app.
+open_screen OVERVIEW 4; shot app-overview-light
+a shell input tap "$mochi_x" "$mochi_y"; sleep 2; shot app-overview-tap
+tap_text "Hug" && sleep 3 && shot app-overview-hug
+tap_text "Focus" && sleep 4 && shot app-overview-focus
+a logcat -d > captures/logcat-screenshots.txt
+
+# 4. A screen recording. The recorder runs in the foreground; taps come from a background subshell.
 a wait-for-device
 a shell am force-stop com.klaude
 (
@@ -124,6 +134,10 @@ sleep 2
 a wait-for-device
 a pull /sdcard/klaude-demo.mp4 captures/klaude-demo.mp4
 a logcat -d > captures/logcat.txt
+kill "$memmon"
+echo "---- host memory (last 15 samples) ----"; tail -15 captures/host-mem.txt
+echo "---- kernel messages ----"; sudo dmesg 2>/dev/null | tail -40 | tee captures/dmesg.txt
+echo "---- last app log lines ----"; grep -iE "klaude|mochi|AndroidRuntime|FATAL" captures/logcat-stream.txt | tail -40
 
 # Contact sheets for review.
 convert -size 1080x1350 xc:'#F8F3ED' \
@@ -135,4 +149,13 @@ for theme in light dark; do
 done
 montage captures/pose-*.png -tile 4x -geometry +8+8 -background '#8a8a8a' captures/sheet-poses.png
 montage captures/before-*.png -tile 3x -geometry +12+12 -background '#8a8a8a' captures/sheet-before.png
+
+# Compressed review copies in the job log (base64 JPEG between markers), for reviewers without artifact access.
+for f in sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
+         app-overview-hug app-overview-dark app-preview-light app-preview-large app-preview-dark app-settings app-settings-2 \
+         app-settings-3 app-pin pin-dialog home-screen-widget wide-system-light wide-system-dark hearts-1.75 hearts-0.5; do
+  [ -s "captures/$f.png" ] || continue
+  convert "captures/$f.png" -resize '1200x1200>' -quality 72 "/tmp/$f.jpg" || continue
+  echo "==BEGIN $f.jpg=="; base64 -w 120 "/tmp/$f.jpg"; echo "==END $f.jpg=="
+done
 exit 0
