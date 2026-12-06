@@ -120,8 +120,8 @@ class VaultTestRunner : Instrumentation() {
             now,
         )
         val display = WidgetUsage.from(snapshot, now)
-        check(display.session == WidgetUsage.Meter("5h · 62%", 62, "Resets in 1h 0m"))
-        check(display.weekly == WidgetUsage.Meter("7d", 0, "Unavailable"))
+        check(display.session == WidgetUsage.Meter("5h session · 62%", 62, "Resets in 1h 0m"))
+        check(display.weekly == WidgetUsage.Meter("7d weekly", 0, "Unavailable"))
         check(context.checkSelfPermission("android.permission.INTERNET") == PackageManager.PERMISSION_DENIED)
     }
 

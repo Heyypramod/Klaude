@@ -17,7 +17,7 @@ internal class WidgetUsage private constructor(val session: Meter, val weekly: M
                 return Meter("$label · $percent%", percent, window.resetLabel(now))
             }
             // Only fixed product labels and validated numeric data cross to the launcher.
-            return WidgetUsage(meter(QuotaPeriod.SESSION, "5h"), meter(QuotaPeriod.WEEKLY, "7d"))
+            return WidgetUsage(meter(QuotaPeriod.SESSION, "5h session"), meter(QuotaPeriod.WEEKLY, "7d weekly"))
         }
     }
 }

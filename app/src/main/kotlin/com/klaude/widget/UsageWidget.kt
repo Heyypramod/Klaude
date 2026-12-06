@@ -104,7 +104,7 @@ class UsageWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_status, if (usage == null) "Claude · Disconnected" else "Klaude · Claude")
                 setViewVisibility(R.id.widget_sample, if (usage == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.atmosphere, if (usage == null || !ambient) View.GONE else View.VISIBLE)
-                setImageViewResource(R.id.atmosphere,
+                setInt(R.id.atmosphere, "setBackgroundResource",
                     if (night) R.drawable.widget_atmosphere_night else R.drawable.widget_atmosphere_day)
                 setViewVisibility(R.id.widget_quotas, if (usage == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.mascot, if (usage == null) View.GONE else View.VISIBLE)
