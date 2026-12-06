@@ -13,3 +13,11 @@ Tap the widget pet, or stroke it in the appearance preview. The pet�s energy c
 ## Development
 
 Build with JDK 17 and SDK 35 using `./gradlew :app:assembleDebug`. The Android CI workflow validates the Keystore vault, quota boundary and widget rendering on an API 35 emulator. The screenshots use illustrative quota exports. Disconnect / Wipe Data clears the local vault and pet settings.
+## Release candidate gallery
+
+These Android emulator captures show a quota import with illustrative values.
+
+![Wide widget in light mode](https://github.com/Heyypramod/Klaude/releases/download/v0.2.0-rc1/wide-light.png)
+![Wide widget in dark mode](https://github.com/Heyypramod/Klaude/releases/download/v0.2.0-rc1/wide-dark.png)
+
+[Download the Android candidate and all eight images](https://github.com/Heyypramod/Klaude/releases/tag/v0.2.0-rc1). The 1080 × 1350 portrait is sized for social posts.

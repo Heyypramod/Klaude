@@ -1,0 +1,46 @@
+name: Publish tested Android candidate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/candidate.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify tested source and publish candidate assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          spec=.github/candidate.json
+          tag=$(jq -er .tag "$spec")
+          commit=$(jq -er .commit "$spec")
+          run=$(jq -er .run "$spec")
+          artifact=$(jq -er .artifactCommit "$spec")
+          checksum=$(jq -er .sha256 "$spec")
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]]
+          [[ "$commit" =~ ^[0-9a-f]{40}$ && "$artifact" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[0-9]+$ ]]
+          test "$(gh run view "$run" --json headSha --jq .headSha)" = "$commit"
+          gh run watch "$run" --exit-status --interval 20
+          gh run download "$run" -n klaude-screenshots -D captures
+          apk="Klaude-${tag#v}.apk"
+          curl --fail --silent --show-error --location "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$artifact/$apk" -o "$apk"
+          echo "$checksum  $apk" | sha256sum --check
+          cat > notes.md <<'NOTES'
+          Android release candidate with three widget sizes, device light/dark themes and optional local skies.
+          Quotas come from a manually imported Claude Code status-line export. Gallery values are illustrative.
+          This candidate uses the new Klaude signing certificate. Existing debug installations require removal before installing; uninstalling clears local data.
+          NOTES
+          gh release create "$tag" "$apk" captures/*.png --target "$commit" --prerelease --title "Klaude ${tag#v}" --notes-file notes.md
