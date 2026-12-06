@@ -1,13 +1,11 @@
 package com.klaude
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,31 +16,28 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import com.klaude.security.LocalData
-import com.klaude.usage.QuotaPeriod
 import com.klaude.widget.UsageWidget
+import com.klaude.widget.MascotClip
 import com.klaude.widget.TimeOfDay
-import com.klaude.widget.WidgetArt
 import com.klaude.widget.WidgetUsage
 import java.time.Instant
 
 class MainActivity : Activity() {
-    private enum class Screen { WELCOME, CONNECT, OVERVIEW, PREVIEW, PIN, SETTINGS }
+    private enum class Screen { WELCOME, OVERVIEW, PREVIEW, PIN, SETTINGS }
 
-    private lateinit var sample: SampleUsage
     private lateinit var body: LinearLayout
     private lateinit var footer: LinearLayout
     private var screen = Screen.WELCOME
     private var previewPose = 0
-    private var weekendPreview = false
-    private var greeting: ValueAnimator? = null
+    private var showPreviewValues = false
+    private var testPlayback = false
+    private val internalBuild get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private val inter by lazy { resources.getFont(R.font.inter) }
     private val interSemibold by lazy {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(inter, 600, false)
@@ -60,18 +55,19 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sample = SampleUsage(this)
+        options.edit().remove("enabled").remove("start").apply()
+        com.klaude.widget.WidgetClock.updateSchedule(this, false)
         getPreferences(MODE_PRIVATE).edit().remove("started").apply()
         val savedScreen = savedInstanceState?.getString("screen")?.let(Screen::valueOf)
         previewPose = savedInstanceState?.getInt("previewPose") ?: 0
-        weekendPreview = savedInstanceState?.getBoolean("weekendPreview") ?: false
-        show(if (sample.isEnabled()) savedScreen ?: Screen.OVERVIEW else Screen.WELCOME)
+        showPreviewValues = savedInstanceState?.getBoolean("showPreviewValues") ?: false
+        show(savedScreen ?: if (intent.getBooleanExtra("overview", false)) Screen.OVERVIEW else Screen.WELCOME)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra("overview", false)) {
-            show(if (sample.isEnabled()) Screen.OVERVIEW else Screen.WELCOME)
+            show(Screen.OVERVIEW)
         }
     }
 
@@ -79,7 +75,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putString("screen", screen.name)
         outState.putInt("previewPose", previewPose)
-        outState.putBoolean("weekendPreview", weekendPreview)
+        outState.putBoolean("showPreviewValues", showPreviewValues)
     }
 
     override fun onStart() {
@@ -88,14 +84,11 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
-        greeting?.cancel()
         timer.removeCallbacks(tick)
         super.onStop()
     }
 
     private fun show(next: Screen) {
-        greeting?.cancel()
-        greeting = null
         screen = next
         countdowns.clear()
         val page = column().apply {
@@ -126,7 +119,6 @@ class MainActivity : Activity() {
         header(next)
         when (next) {
             Screen.WELCOME -> welcome()
-            Screen.CONNECT -> connect()
             Screen.OVERVIEW -> overview()
             Screen.PREVIEW -> preview()
             Screen.PIN -> pin()
@@ -137,7 +129,6 @@ class MainActivity : Activity() {
     private fun header(next: Screen) {
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val back = when (next) {
-            Screen.CONNECT -> Screen.WELCOME
             Screen.PREVIEW, Screen.SETTINGS -> Screen.OVERVIEW
             Screen.PIN -> Screen.PREVIEW
             else -> null
@@ -157,42 +148,19 @@ class MainActivity : Activity() {
 
     private fun welcome() {
         title("A little clarity.\nMore room to create.")
-        add(body, ImageView(this).apply {
-            setImageResource(R.drawable.mascot_welcome)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, 12, dp(208))
         paragraph("See how much Claude you’ve used—and when each window resets.")
         card("5h session · 7d weekly", "Two independent windows. One quiet place to check them.")
-        button(footer, "Get started") { show(Screen.CONNECT) }
+        button(footer, "View usage") { show(Screen.OVERVIEW) }
         add(footer, label(getString(R.string.app_name), 12, R.color.klaude_muted), 8)
-    }
-
-    private fun connect() {
-        title("Connect Claude")
-        paragraph("See your current quota windows in Klaude.")
-        card("Sample mode", "Try Klaude with sample usage and reset times.")
-        card("What you can check", "See each quota window’s percentage used and independent reset countdown.")
-        button(footer, "Continue with sample data") {
-            sample.enable()
-            UsageWidget.refresh(this)
-            show(Screen.OVERVIEW)
-        }
-        button(footer, "Not now", quiet = true) { show(Screen.WELCOME) }
     }
 
     private fun overview() {
         title("Your usage")
-        card("Claude · Sample data", "Offline demo")
-        quotas()
-        add(body, label("Sample values · independent quota windows.", 12, R.color.klaude_muted), 12)
+        card("Usage unavailable", "A live Claude usage source is not connected.")
+        card("5h session", "Reset unavailable")
+        card("7d weekly", "Reset unavailable")
         button(footer, "Choose widget appearance") { show(Screen.PREVIEW) }
         val row = LinearLayout(this)
-        row.addView(action("Refresh usage", false) {
-            sample.restart()
-            UsageWidget.refresh(this)
-            show(Screen.OVERVIEW)
-        }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(6) })
         row.addView(action("Settings", false) { show(Screen.SETTINGS) },
             LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) })
         add(footer, row, 10)
@@ -212,9 +180,15 @@ class MainActivity : Activity() {
             })
         }
         add(body, row, 12)
-        switchRow("Weekend", "Preview Klaude’s resting pose.", weekendPreview) {
-            weekendPreview = it
-            show(Screen.PREVIEW)
+        if (internalBuild) {
+            switchRow("Internal preview data", "Illustrative quota values in this preview only.", showPreviewValues) {
+                showPreviewValues = it
+                show(Screen.PREVIEW)
+            }
+            switchRow("Playback test", "Use a moving dot to test the widget’s frame sequence.", testPlayback) {
+                testPlayback = it
+                show(Screen.PREVIEW)
+            }
         }
         option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.PREVIEW)
         button(body, "Animation settings", quiet = true) { show(Screen.SETTINGS) }
@@ -232,7 +206,7 @@ class MainActivity : Activity() {
 
     private fun settings() {
         title("Settings")
-        card("Claude · Sample data", "Offline demo")
+        card("Usage unavailable", "A live Claude usage source is not connected.")
         option("Mascot animation", "Small reactions to touch.", "animation", true, Screen.SETTINGS)
         option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.SETTINGS)
         option("Reduced motion", "Keep Klaude still when the widget is tapped.", "reducedMotion", false, Screen.SETTINGS)
@@ -240,60 +214,25 @@ class MainActivity : Activity() {
         button(footer, "Done") { show(Screen.OVERVIEW) }
     }
 
-    private fun quotas() {
-        val windows = sample.snapshot().windows
-        for ((period, title) in listOf(QuotaPeriod.SESSION to "Session", QuotaPeriod.WEEKLY to "Weekly")) {
-            val quota = windows.getValue(period)
-            val card = surface(20)
-            val heading = LinearLayout(this)
-            heading.addView(label("${quota.label} ${title.lowercase()}", 14, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-            heading.addView(label("Used", 12, R.color.klaude_muted))
-            add(card, heading, 0)
-            add(card, label("${quota.usedPercent}%", 30, bold = true), 8)
-            add(card, ImageView(this).apply {
-                scaleType = ImageView.ScaleType.FIT_XY
-                setImageBitmap(WidgetArt.meter(this@MainActivity, quota.usedPercent, 620, 12))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, 8, dp(6))
-            val reset = label(quota.resetLabel(Instant.now()), 14, R.color.klaude_muted)
-            add(card, reset, 9)
-            countdowns.add { reset.text = quota.resetLabel(Instant.now()) }
-            add(body, card, 12)
-        }
-    }
-
     private fun widgetPreview() {
         val now = Instant.now()
         val preview = FrameLayout(this)
-        val pose = if (weekendPreview && previewPose != 10) 7 else previewPose
         val time = when (previewPose) {
             8 -> TimeOfDay.MORNING
             9 -> TimeOfDay.EVENING
             10 -> TimeOfDay.NIGHT
             else -> TimeOfDay.DAY
         }
-        val views = UsageWidget.views(this, -1, WidgetUsage.from(sample.snapshot(now), now),
-            pose, options.getBoolean("ambient", true), time)
-        val widget = views.apply(this, preview)
-        preview.addView(widget, FrameLayout.LayoutParams(-1, -1))
-        widget.findViewById<ImageView>(R.id.mascot).setOnClickListener { view ->
-            if (!UsageWidget.allowsMotion(this) || greeting?.isRunning == true) return@setOnClickListener
-            val mascot = view as ImageView
-            greeting = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = UsageWidget.GREETING_MS
-                interpolator = LinearInterpolator()
-                addUpdateListener { animation ->
-                    val progress = animation.animatedValue as Float
-                    mascot.setImageBitmap(WidgetArt.greetingFrame(this@MainActivity, pose, time == TimeOfDay.NIGHT, progress))
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        mascot.setImageBitmap(WidgetArt.mascot(this@MainActivity, pose))
-                    }
-                })
-                start()
-            }
-        }
+        val usage = if (internalBuild && screen == Screen.PREVIEW && showPreviewValues) {
+            WidgetUsage.from(PreviewUsage.snapshot(now), now)
+        } else null
+        val views = UsageWidget.views(this, -1, usage,
+            ambient = options.getBoolean("ambient", true), time = time,
+            clip = if (internalBuild && screen == Screen.PREVIEW && testPlayback) {
+                MascotClip.testMarker(getColor(R.color.klaude_meter_fill))
+            } else null,
+            animate = options.getBoolean("animation", true) && !options.getBoolean("reducedMotion", false))
+        preview.addView(views.apply(this, preview), FrameLayout.LayoutParams(-1, -1))
         add(body, preview, 16, dp(148))
     }
 
@@ -329,6 +268,8 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Wipe data") { _, _ ->
                 val result = runCatching { LocalData.disconnect(this) }
+                showPreviewValues = false
+                testPlayback = false
                 show(Screen.WELCOME)
                 if (result.isFailure) {
                     paragraph("Some local data could not be removed. Try wiping again.")

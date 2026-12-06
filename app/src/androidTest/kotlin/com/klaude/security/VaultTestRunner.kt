@@ -9,13 +9,15 @@ import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import com.klaude.R
-import com.klaude.SampleUsage
+import android.graphics.Bitmap
+import android.widget.ViewFlipper
 import com.klaude.usage.QuotaPeriod
 import com.klaude.usage.QuotaWindow
 import com.klaude.usage.UsageSnapshot
 import com.klaude.widget.WidgetUsage
 import com.klaude.widget.UsageWidget
 import com.klaude.widget.WidgetClock
+import com.klaude.widget.MascotClip
 import java.io.File
 import java.security.KeyStore
 import java.time.Instant
@@ -89,9 +91,8 @@ class VaultTestRunner : Instrumentation() {
     private fun disconnect(context: Context, vault: LocalVault) {
         vault.write(LocalVault.Entry.CREDENTIAL, "synthetic credential".encodeToByteArray())
         vault.write(LocalVault.Entry.USAGE, "synthetic usage snapshot".encodeToByteArray())
-        val demo = SampleUsage(context)
-        demo.enable()
-        demo.snapshot()
+        val preferences = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
+        check(preferences.edit().putLong("start", 1).putBoolean("enabled", true).commit())
         val scheduler = checkNotNull(context.getSystemService(JobScheduler::class.java))
         WidgetClock.updateSchedule(context, true)
         check(scheduler.getPendingJob(LocalData.USAGE_REFRESH_JOB_ID) != null)
@@ -101,17 +102,23 @@ class VaultTestRunner : Instrumentation() {
         check(vault.read(LocalVault.Entry.USAGE) == LocalVault.Read.Missing)
         check(!keys().containsAlias(LocalVault.KEY_ALIAS))
         check(!File(context.noBackupFilesDir, "vault").exists())
-        check(!demo.isEnabled())
         check(scheduler.getPendingJob(LocalData.USAGE_REFRESH_JOB_ID) == null)
-        check(context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE).all.isEmpty())
+        check(preferences.all == mapOf("disconnected" to true))
         val snapshot = UsageSnapshot(
             mapOf(QuotaPeriod.SESSION to QuotaWindow("5h", 62, null)),
             Instant.EPOCH,
         )
         runOnMainSync {
-            val before = UsageWidget.views(context, 0, WidgetUsage.from(snapshot, Instant.EPOCH))
+            val first = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+            val second = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+            second.eraseColor(android.graphics.Color.WHITE)
+            val clip = MascotClip(listOf(first, second))
+            val before = UsageWidget.views(context, -1, WidgetUsage.from(snapshot, Instant.EPOCH), clip = clip)
             val widget = before.apply(context, null)
-            UsageWidget.views(context, 0, null).reapply(context, widget)
+            val flipper = widget.findViewById<ViewFlipper>(R.id.mascot_flip)
+            check(if (android.os.Build.VERSION.SDK_INT >= 31) flipper?.childCount == 2 else flipper == null)
+            check(clip.playback(false).size == 1)
+            UsageWidget.views(context, 0, null, disconnected = true).reapply(context, widget)
             check(widget.findViewById<TextView>(R.id.widget_status).text == "Claude · Disconnected")
             check(widget.findViewById<View>(R.id.widget_quotas).visibility == View.GONE)
             check(widget.findViewById<TextView>(R.id.session).text.isEmpty())
@@ -128,6 +135,13 @@ class VaultTestRunner : Instrumentation() {
         val display = WidgetUsage.from(snapshot, now)
         check(display.session == WidgetUsage.Meter("5h session · 62%", 62, "Resets in 1h 0m"))
         check(display.weekly == WidgetUsage.Meter("7d weekly", 0, "Unavailable"))
+        check(runCatching { UsageWidget.views(context, 0, display) }.exceptionOrNull() is IllegalArgumentException)
+        runOnMainSync {
+            val widget = UsageWidget.views(context, 0, null).apply(context, null)
+            check(widget.findViewById<TextView>(R.id.widget_status).text == "Usage unavailable")
+            check(widget.findViewById<TextView>(R.id.session_percent).text.isEmpty())
+            check(widget.findViewById<TextView>(R.id.weekly_reset).text == "Reset unavailable")
+        }
         check(context.checkSelfPermission("android.permission.INTERNET") == PackageManager.PERMISSION_DENIED)
     }
 

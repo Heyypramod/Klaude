@@ -1,44 +1,19 @@
 package com.klaude
 
-import android.content.Context
 import com.klaude.usage.QuotaPeriod
 import com.klaude.usage.QuotaWindow
 import com.klaude.usage.UsageSnapshot
 import java.time.Duration
 import java.time.Instant
 
-internal class SampleUsage(context: Context) {
-    private val preferences = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
-
-    fun isEnabled(): Boolean = preferences.getBoolean("enabled", false)
-
-    fun enable() {
-        check(preferences.edit().putBoolean("enabled", true).commit())
-    }
-
-    fun clear() {
-        check(preferences.edit().clear().commit())
-    }
-
-    fun snapshot(now: Instant = Instant.now()): UsageSnapshot {
-        var start = preferences.getLong("start", 0)
-        if (start == 0L) {
-            start = now.toEpochMilli()
-            preferences.edit().putLong("start", start).apply()
-        }
-        val anchor = Instant.ofEpochMilli(start)
-        return UsageSnapshot(
-            mapOf(
-                QuotaPeriod.SESSION to QuotaWindow("5h", 62, anchor.plus(Duration.ofMinutes(134))),
-                QuotaPeriod.WEEKLY to QuotaWindow("7d", 38, anchor.plus(Duration.ofHours(80))),
-            ),
-            anchor,
-        )
-    }
-
-    fun restart() {
-        preferences.edit().putLong("start", Instant.now().toEpochMilli()).apply()
-    }
+internal object PreviewUsage {
+    fun snapshot(now: Instant): UsageSnapshot = UsageSnapshot(
+        mapOf(
+            QuotaPeriod.SESSION to QuotaWindow("5h", 62, now.plus(Duration.ofMinutes(134))),
+            QuotaPeriod.WEEKLY to QuotaWindow("7d", 38, now.plus(Duration.ofHours(80))),
+        ),
+        now,
+    )
 }
 
 internal fun QuotaWindow.resetLabel(now: Instant): String {
