@@ -4,6 +4,7 @@ An Android home-screen widget for your real **Claude** and **Codex** usage limit
 
 - **Header:** the provider (Claude or Codex) and Mochi's three hearts.
 - **Session:** a large session percentage, with the window's real name and reset countdown. Claude's short window is its **5-hour session**, never called "daily".
+- **Mochi follows your work:** while your session usage is not changing, Mochi sleeps. When an import shows it rising, Mochi wakes and roams the platform. Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Mochi rests or during your sleep hours.
 - **Stage:** Mochi on the session bar, in front of a quiet sky with the real sun, moon and weather when you choose a location.
 - **Weekly:** the weekly percentage, meter and reset countdown.
 - **States:** clearly marked **stale** (with its age) or **no data**. Klaude never shows example numbers.
@@ -30,6 +31,7 @@ Copy the file to your phone privately, then use **Import Claude file** or **Impo
 - [Privacy and security](docs/privacy.md)
 - [Test report](docs/test-report.md)
 - [Known limitations](docs/limitations.md)
+- [Screenshots](docs/screenshots/): before and after
 
 ## Development
 

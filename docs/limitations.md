@@ -9,6 +9,7 @@ This page lists what is not done, not verified or deliberately left out. The [te
 ## Usage data
 - **Imports only.** Klaude shows quota numbers you export and import yourself. It does not sign in to Claude or OpenAI, and it does not sync in the background.
 - **Codex format not checked against real output.** `tools/export_codex_usage.py` reads `rate_limits` from Codex CLI session logs (`~/.codex/sessions/**/rollout-*.jsonl`). It has only been tested on a synthetic log in that shape. If a Codex CLI release changes the format, the script finds nothing and says so. It never writes made-up numbers.
+- **"Using Claude" is only as current as your imports.** Mochi roams while your session percentage rises between two imports, and sleeps otherwise. The phone only learns about usage from files you import, so if you import once a day Mochi mostly sleeps, and the use-based heart rate applies only to the stretches the imports reveal. Imports more than 3 hours apart count only 20 minutes of use.
 - **Stale after 30 minutes.** Numbers older than 30 minutes are marked stale with their age. A window whose reset time has passed is removed rather than guessed.
 
 ## Environment
@@ -21,6 +22,8 @@ This page lists what is not done, not verified or deliberately left out. The [te
 - **Home-screen placement depends on the launcher.** The app asks Android to pin the widget. Whether it is placed automatically, and where, is up to the launcher.
 - **Restart recovery not tested.** The widget reschedules itself in `onEnabled` and `onUpdate`, and Android restores widgets after a restart, but no reboot test was run.
 - **Update frequency.** The widget updates on events: imports, taps, provider and theme changes, and resets. It also updates from a 15-minute periodic job, which Android may delay in Doze.
+- **Narrow launcher cells.** On very small screens a launcher may give the widget a cell about 105 dp wide (seen on the 320×640 emulator), where the header ends with an ellipsis.
+- **The recording was reviewed as frames.** CI records 40 seconds of the app. The video is uploaded as a CI artifact, but this environment could not download it, so it was reviewed as a contact sheet of one frame every 3 seconds.
 - **Animation on the widget.** Home-screen widgets cannot run continuous animation efficiently, so the widget shows one key pose per update. Full animation is in the app.
 
 ## Project

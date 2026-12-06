@@ -195,7 +195,8 @@ class MochiView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private companion object {
         val NO_BLINK = setOf(Mood.ASLEEP, Mood.HAPPY, Mood.LOVED, Mood.CELEBRATE)
         const val FPS = 24L
-        const val BOX_RATIO = 1.05f
+        /** Mochi's box is a little narrower than the stage is tall, leaving room to walk. */
+        const val BOX_RATIO = 0.85f
         /** Fraction of the stage per second: a calm stroll. */
         const val WALK_SPEED = 0.16f
     }

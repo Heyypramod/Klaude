@@ -4,8 +4,8 @@ Results use the spec's three values: **PASS** (the test was run and passed), **F
 
 ## Where the evidence comes from
 
-- **Mochi JVM tests:** 66 tests in the Mochi repository (`ArtTest` 18, `CodecTest` 3, `EnvTest` 10, `HappinessTest` 9, `PetEngineTest` 26). All passed locally at commit f094ad8. Mochi's GitHub CI was green for ac9844a and earlier; the newest commit's CI is listed in the final report.
-- **Klaude on-device tests:** `VaultTestRunner`, 10 tests, on the CI Android 15 (API 35) emulator. Every run in this round passed all 10 (runs 47630140804, 47654626971, 47657735705, 47658420406 and VISUAL_RUN).
+- **Mochi JVM tests:** 66 tests in the Mochi repository (`ArtTest` 18, `CodecTest` 3, `EnvTest` 10, `HappinessTest` 9, `PetEngineTest` 26). All passed locally (latest commit 91e09db). Mochi's GitHub CI result for each commit is shown on its Actions page.
+- **Klaude on-device tests:** `VaultTestRunner`, 10 tests, on the CI Android 15 (API 35) emulator. Every run in this round passed all 10 (runs 47630140804, 47654626971, 47657735705, 47658420406, 47664824184, 47665798589 and 47666809769).
 - **Captures:** widget renders made on the device by `captureWidgetSizes` at 420 dpi, and app screenshots taken over adb. They were reviewed from the job log, which holds compressed review copies (see `.github/run-vault-tests.sh`).
 - **Not available:** a physical phone, other launchers, battery and memory profiling.
 
@@ -13,7 +13,20 @@ Results use the spec's three values: **PASS** (the test was run and passed), **F
 
 | Check | Result | Evidence |
 |---|---|---|
-VISUAL_ROWS
+| Character identity | PASS | the same Mochi in every pose, mood and size (`screenshots/after/sheet-poses.jpg`, widget sheets, app screens). Poses come from the Figma symbol data (`allFiftyTwoFigmaPosesLoadWithARiggableLayerStructure`). A side-by-side with the Figma frames was not repeated in this round |
+| Character proportions | PASS | `ArtTest.mochiStaysTheSameSizeAndStandsOnTheSameGroundAcrossPoses`; captures |
+| 2.5D shading | PASS | reviewed by eye: gradient body, upper-left highlight, shading and reflected light in `app-overview-*.jpg` and the widget sheets |
+| Contact shadows | PASS | visible under Mochi in every capture; the shadow shrinks with height (`jumpFollowsAnticipationTakeoffApexLandingOvershoot`) |
+| Facial readability | PASS | readable on the large and wide widgets and in the app; small but clear on the 2×2 square |
+| Accessory placement | PASS | `sheet-poses.jpg`: headphones, laptop, umbrella, nightcap, cup and steam sit correctly |
+| Widget typography | PASS | widget sheets at 420 dpi: no clipping at 2×2, 4×2 or 4×4. On the emulator's 320×640 screen the launcher made a 2×3 cell about 105 dp wide, where the header ends with an ellipsis (`home-screen-widget.jpg`) |
+| Widget spacing | PASS | widget sheets |
+| Progress-bar accuracy | PASS | device: `providerFreshnessStates` checks the fill fraction (0.62 for 62%); the captures show the bars at 62% and 38% |
+| Reset-time readability | PASS | "Resets in 2h 14m" and "Resets in 3d 8h" are legible in every size |
+| Light-theme appearance | PASS | `sheet-light.jpg` |
+| Dark-theme appearance | PASS | `sheet-dark.jpg` |
+| Actual widget-size appearance | PASS | the real widget placed on the emulator's home screen through Android's pin dialog (`pin-dialog.jpg`, `home-screen-widget.jpg`) |
+| Mochi asleep while usage is still, roaming while it rises | PASS | widget: `*-fresh` asleep in a nightcap mid-platform and `*-roaming` awake at different spots. App: asleep after one import (`app-overview-asleep.jpg`, run 47664824184) and awake after a rising pair (run 47666809769). The home-screen widget showed Mochi asleep in one run and roaming at the right of the platform in the other |
 
 ## 21.2 Animation
 
@@ -32,7 +45,7 @@ VISUAL_ROWS
 | Reduced motion | PASS | `reducedMotionHoldsTheKeyMomentWithoutBounce`, `reduceMotionIsCarriedToRenderers` |
 | Every clip renders at every phase | PASS | `everyClipRendersFiniteGeometryAtEveryPhase` |
 | Usage-driven sleep and roaming | PASS | `PetEngineTest.unusedMochiSleepsAndRisingUsageMakesMochiRoam`, `aTouchWakesAnUnusedMochiForAFewMinutes`; on the device: `captureWidgetSizes` checks asleep after one import and roaming after a rising import |
-| Live animation in the app, watched on screen | APP_ANIM | APP_ANIM_EVIDENCE |
+| Live animation in the app | PASS (frames) | the 40-second CI screen recording, reviewed as one frame every 3 seconds (`recording-sheet.jpg`): tap, play, hug and coffee reactions return to the ongoing activity. The video itself is in the CI artifact `klaude-screenshots`, which I could not download here, so I did not watch it at full frame rate |
 
 ## 21.3 Happiness
 
@@ -107,7 +120,7 @@ VISUAL_ROWS
 | Different launchers | NOT TESTED | only the emulator's default launcher; the pin dialog result is in the capture notes below |
 | Memory consumption | NOT TESTED | not profiled |
 | Battery consumption | NOT TESTED | not profiled. By design: a 15-minute periodic job, no foreground service, a 24 fps software-drawn view only while the app is open |
-| Application stability | STABILITY | STABILITY_EVIDENCE |
+| Application stability | PASS (emulator) | no crash in the scripted 2-minute sessions of runs 47664824184, 47665798589 and 47666809769. Earlier runs found that the hardware-accelerated live view brought down the software-rendered emulator. It now draws in software at 24 fps, and the crash has not recurred |
 | Widget refresh behaviour | PASS | device: `widgetBoundaryAndPermissions`; refresh on import, tap and provider or theme change, a reset alarm, and a 15-minute job |
 | Background services | PASS | the manifest has no foreground service; the music listener runs only if you enable notification access |
 | Permission handling | PASS | CI permission check; device: `widgetBoundaryAndPermissions` |
@@ -115,4 +128,8 @@ VISUAL_ROWS
 
 ## Captures
 
-CAPTURE_NOTES
+Reviewed captures are in [`screenshots/`](screenshots/):
+- `before/before-widgets-and-app.jpg`: the pre-redesign app and widgets, built from the `pre-spec-checkpoint` commit (bd67c37) and captured on the same emulator.
+- `after/`: widget sheets (light and dark, across the fresh, roaming, stale, near-limit, rain and no-data states), the pose sheet, hearts, app screens in both themes, settings, the pin dialog, the real home-screen widget, and the recording contact sheet.
+
+These are compressed review copies (at most 1200 px) taken from the CI job log. The full-size PNGs, the recording (`klaude-demo.mp4`) and the debug APK are uploaded by every CI run as artifacts.
