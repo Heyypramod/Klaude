@@ -15,9 +15,11 @@ class PetStore(context: Context, name: String = "mochi") {
     fun load(): PetState = runCatching { PetStateCodec.decode(prefs.getString(KEY, null) ?: return PetState()) }
         .getOrDefault(PetState())
 
-    fun save(state: PetState) { prefs.edit().putString(KEY, PetStateCodec.encode(state)).apply() }
+    // Synchronous: callers are already off the main thread, and a widget process can be killed right after a
+    // broadcast, which would drop an apply() still in flight (and with it an observed rise in usage).
+    fun save(state: PetState) { prefs.edit().putString(KEY, PetStateCodec.encode(state)).commit() }
 
-    fun clear() { prefs.edit().clear().apply() }
+    fun clear() { prefs.edit().clear().commit() }
 
     private companion object { const val KEY = "state" }
 }
