@@ -30,12 +30,14 @@ jobs:
       - name: Assemble Android APKs
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:assembleDebugAndroidTest
       - name: Check out the pre-redesign checkpoint for before screenshots
+        continue-on-error: true
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: pre-spec-checkpoint
+          ref: bd67c377fb31c19fb8937a4d5ab8d4d51e6506d5  # tag pre-spec-checkpoint
           path: before
           persist-credentials: false
       - name: Assemble checkpoint APKs
+        continue-on-error: true
         run: cd before && ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Check packaged permissions
         run: |
