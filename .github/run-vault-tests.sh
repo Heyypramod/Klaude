@@ -154,7 +154,7 @@ convert -size 1080x1350 xc:'#F8F3ED' \
   '(' captures/wide-light.png -resize 940x ')' -gravity center -geometry +0-255 -composite \
   '(' captures/wide-dark.png -resize 940x ')' -gravity center -geometry +0+255 -composite captures/social-portrait.png
 for theme in light dark; do
-  montage captures/*-"$theme"-fresh.png captures/*-"$theme"-stale.png captures/*-"$theme"-near-limit.png \
+  montage captures/*-"$theme"-fresh.png captures/*-"$theme"-roaming.png captures/*-"$theme"-stale.png captures/*-"$theme"-near-limit.png \
     captures/*-"$theme"-rain.png captures/*-"$theme"-nodata.png -tile 3x -geometry +12+12 -background '#8a8a8a' "captures/sheet-$theme.png"
 done
 montage captures/pose-*.png -tile 4x -geometry +8+8 -background '#8a8a8a' captures/sheet-poses.png

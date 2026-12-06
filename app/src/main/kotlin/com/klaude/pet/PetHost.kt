@@ -28,17 +28,23 @@ import java.time.LocalTime
 internal object PetHost {
     private val lock = Any()
 
-    /** How fast hearts fade while the user is away (spec §8.2; Normal is the spec's table). */
-    enum class Fade(val label: String, val stepHours: Long, val summary: String) {
-        OFF("Off", 12, "Hearts stay where they are."),
-        GENTLE("Gentle", 24, "Half a heart per 24 waking hours away. Sleep hours do not count."),
-        NORMAL("Normal", 12, "Half a heart per 12 waking hours away. Sleep hours do not count."),
+    /**
+     * Whether hearts fade. When on, one heart lasts an hour while you use Claude (a third every
+     * 20 minutes) and four hours while Mochi rests (no usage, or your sleep hours).
+     */
+    enum class Fade(val label: String, val summary: String) {
+        OFF("Off", "Hearts stay where they are."),
+        ON("On", "While you use Claude, a heart lasts 1 hour (a third every 20 minutes). " +
+            "While Mochi rests, or during your sleep hours, a heart lasts 4 hours."),
     }
 
     fun fade(context: Context): Fade {
         val p = Prefs.of(context)
-        p.getString("heartsFade", null)?.let { n -> runCatching { Fade.valueOf(n) }.getOrNull()?.let { return it } }
-        return if (p.getBoolean("decay", true)) Fade.NORMAL else Fade.OFF
+        when (p.getString("heartsFade", null)) {
+            "OFF" -> return Fade.OFF
+            "ON", "GENTLE", "NORMAL" -> return Fade.ON
+        }
+        return if (p.getBoolean("decay", true)) Fade.ON else Fade.OFF
     }
 
     fun settings(context: Context): PetSettings {
@@ -49,8 +55,7 @@ internal object PetHost {
             reduceMotion = p.getBoolean("reducedMotion", false) || !p.getBoolean("animation", true),
             manualMusic = p.getBoolean("music", false),
             happiness = HappinessConfig(
-                decayEnabled = fade(context) != Fade.OFF,
-                stepHours = fade(context).stepHours,
+                decayEnabled = fade(context) == Fade.ON,
                 sleepStart = LocalTime.of(hour("sleepStart", 23), 0),
                 sleepEnd = LocalTime.of(hour("sleepEnd", 7), 0),
             ),

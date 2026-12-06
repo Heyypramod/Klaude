@@ -267,7 +267,9 @@ class MainActivity : Activity() {
         section("Mochi")
         val hearts = PetHost.hearts(this)
         add(body, label("${HeartsArt.describe(hearts)}. Hearts come back when you spend time together.", 13, R.color.klaude_muted), 8)
-        add(body, label("Hearts fade while you are away", 14, bold = true), 16)
+        add(body, label("Mochi sleeps while your session usage is not changing, and roams the platform while it rises. " +
+            "A tap wakes Mochi for a few minutes.", 13, R.color.klaude_muted), 8)
+        add(body, label("Hearts fade", 14, bold = true), 16)
         val fades = PetHost.Fade.entries
         chips(fades.map { it.label }, fades.indexOf(PetHost.fade(this))) {
             options.edit().putString("heartsFade", fades[it].name).putBoolean("decay", fades[it] != PetHost.Fade.OFF).apply()
@@ -277,7 +279,7 @@ class MainActivity : Activity() {
         add(body, label(PetHost.fade(this).summary, 12, R.color.klaude_muted), 6)
         option("Character animation", "Animate Mochi in the app. Off shows still poses.", "animation", true, Screen.SETTINGS)
         val start = options.getInt("sleepStart", 23); val end = options.getInt("sleepEnd", 7)
-        row("Sleep hours", "%02d:00 – %02d:00. Mochi sleeps and hearts do not fade.".format(start, end), ::pickSleepHours)
+        row("Sleep hours", "%02d:00 – %02d:00. Mochi rests: a heart lasts 4 hours.".format(start, end), ::pickSleepHours)
         option("Reduced motion", "Hold still poses instead of animating.", "reducedMotion", false, Screen.SETTINGS)
         option("Quiet mode", "Only reactions you start yourself.", "quiet", false, Screen.SETTINGS)
         option("I'm listening to music", "Mochi puts on headphones until you turn this off.", "music", false, Screen.SETTINGS)

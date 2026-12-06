@@ -6,11 +6,12 @@ import java.time.LocalDate
 
 /**
  * Serialises [PetState] to a small JSON document: timestamps, keys and counters only, never quota
- * values or credentials. Version 2 adds happiness and the subsystem clocks; version 1 documents
- * (no "v" field) still load, so existing pets keep their history after the update.
+ * credentials. Version 2 adds happiness and the subsystem clocks; version 3 adds the last session
+ * level and its capture time (kept only to notice that usage is rising), the latest stretch of active
+ * use and where Mochi rests. Older documents still load, so existing pets keep their history.
  */
 object PetStateCodec {
-    const val VERSION = 2
+    const val VERSION = 3
 
     fun encode(s: PetState): String {
         val o = LinkedHashMap<String, Any?>()
@@ -32,7 +33,11 @@ object PetStateCodec {
             "value" to s.happiness.value.toDouble(),
             "since" to s.happiness.since?.toEpochMilli(),
             "rewards" to s.happiness.lastReward.entries.associate { it.key.name to it.value.toEpochMilli() },
+            "worn" to s.happiness.worn,
         )
+        o["usage"] = s.lastUsage?.let { mapOf("window" to it.windowId, "level" to it.level, "at" to it.at.toEpochMilli()) }
+        o["using"] = s.usingSpan?.let { mapOf("from" to it.from.toEpochMilli(), "until" to it.until.toEpochMilli()) }
+        o["restX"] = s.restX.toDouble()
         o["lastActivity"] = s.lastActivity?.name
         o["lastWeather"] = s.lastWeather?.name
         o["musicSince"] = s.musicSince?.toEpochMilli()
@@ -76,12 +81,19 @@ object PetStateCodec {
                 value = (h["value"] as? Double)?.toFloat() ?: Happiness.MAX,
                 since = time(h, "since"),
                 lastReward = rewards,
+                worn = (h["worn"] as? Double)?.takeIf { it.isFinite() && it >= 0 } ?: 0.0,
             ),
             lastActivity = (o["lastActivity"] as? String)?.let { n -> Activity.entries.firstOrNull { it.name == n } },
             lastWeather = (o["lastWeather"] as? String)?.let { n -> WeatherKind.entries.firstOrNull { it.name == n } },
             musicSince = time(o, "musicSince"),
             codingSince = time(o, "codingSince"),
             idleSlot = (o["idleSlot"] as? Double)?.toLong(),
+            lastUsage = (o["usage"] as? Map<*, *>)?.let { u ->
+                val at = time(u, "at") ?: return@let null
+                UsageMark(u["window"] as? String, (u["level"] as? Double)?.toInt() ?: return@let null, at)
+            },
+            usingSpan = (o["using"] as? Map<*, *>)?.let { u -> ActiveSpan(time(u, "from") ?: return@let null, time(u, "until") ?: return@let null) },
+            restX = (o["restX"] as? Double)?.toFloat()?.takeIf { it in 0f..1f } ?: PetState.HOME_X,
         )
     }
 

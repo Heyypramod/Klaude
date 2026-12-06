@@ -29,7 +29,8 @@ object StageArt {
     data class Layout(val barLeft: Float, val barTop: Float, val barRight: Float, val barBottom: Float,
                       val mochiX: Float, val unit: Float)
 
-    fun layout(w: Float, h: Float, fraction: Float?): Layout {
+    /** @param position where Mochi stands along the platform, 0 (left) to 1 (right): [RenderPlan.x]. */
+    fun layout(w: Float, h: Float, position: Float): Layout {
         val barH = (h * 0.075f).coerceIn(6f, 22f)
         val pad = (h * 0.06f).coerceAtLeast(4f)
         val barBottom = h - pad
@@ -39,9 +40,9 @@ object StageArt {
         // On tall stages he is capped by width, so he never outgrows the numbers (spec §13.4).
         val unit = minOf((barTop - pad * 0.5f) / (MochiArt.VIEW_H - MochiArt.GROUND_MARGIN), w / 560f)
         val half = 85f * unit
-        val f = (fraction ?: 0.72f).coerceIn(0f, 1f)
-        // He stands near the end of the fill, but never hangs off the platform.
-        val x = (left + (right - left) * f).coerceIn(left + half, right - half)
+        // Mochi goes where the behaviour engine sends him (roaming while you work, resting where the
+        // walk ended), independent of the usage fill, and never hangs off the platform.
+        val x = (left + (right - left) * position.coerceIn(0f, 1f)).coerceIn(left + half, right - half)
         return Layout(left, barTop, right, barBottom, x, unit)
     }
 
@@ -51,7 +52,7 @@ object StageArt {
      */
     fun draw(rec: Recorder, w: Float, h: Float, plan: RenderPlan, t: Float, sky: SkyState?, fraction: Float?,
              theme: Theme, stale: Boolean = false, time: Float = 0f, detail: Detail = Detail.FULL) {
-        val lay = layout(w, h, fraction)
+        val lay = layout(w, h, plan.x)
         val radius = h * 0.12f
         if (sky != null) {
             // The environment stays quiet behind the numbers: a translucent panel over the card colour.

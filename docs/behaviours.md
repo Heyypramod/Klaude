@@ -2,14 +2,16 @@
 
 Every state Mochi can show, generated from `mochi/core/.../engine/Clips.kt`. The right-hand column is what makes `PetEngine` choose each one. Reactions are combined by priority: user 100 > ritual 90 > quota 60 > music 50 > coding 45 > greeting 40 > weather 30 > idle activity 20 > baseline. Weekend only changes the choices; it is not a separate state.
 
+**Awake or asleep is decided by your usage.** While your session percentage is not changing, Mochi sleeps, day or night. When a newer import shows it rising, Mochi wakes and roams the platform, picking a new spot and a way of getting there (walk, explore, hop, a curious look or a pause) every 8 seconds. That lasts for the time between the two imports plus 20 minutes, and then Mochi falls asleep where the walk ended. Mochi's position no longer follows the end of the usage fill. A tap wakes Mochi for 5 minutes. Night (22:00–06:00) is always sleep unless you tap.
+
 The 16 moods (neutral, happy, loved, excited, curious, surprised, focused, chill, sleepy, asleep, concerned, grumpy, shy, missing, sad, celebrate) colour any of these. They come from the clip, the hearts and the time of day.
 
 | Clip | Family | Kind | Duration | Shown when |
 |---|---|---|---|---|
 | `idle_breathe` (Idle breathing) | idle | loop | 2.4 s | Baseline when nothing else applies |
-| `walk` (Walk along the platform) | idle | one-shot | 4.8 s | Idle activity (one per 75 s slot, weighted) |
-| `hop` (Hop) | idle | one-shot | 1.2 s | Idle activity |
-| `explore` (Explore the platform) | idle | one-shot | 3.6 s | Idle activity |
+| `walk` (Walk along the platform) | idle | one-shot | 4.8 s | Roaming while usage rises; idle activity |
+| `hop` (Hop) | idle | one-shot | 1.2 s | Roaming while usage rises; idle activity |
+| `explore` (Explore the platform) | idle | one-shot | 3.6 s | Roaming while usage rises; idle activity |
 | `curious_look` (Curious reaction) | interaction | one-shot | 2.2 s | First ever tap; usage crosses the notice threshold (70%) |
 | `surprised` (Surprised reaction) | interaction | one-shot | 0.9 s | Tap while coding |
 | `playful_annoyance` (Playful annoyance) | interaction | one-shot | 1.1 s | Burst of taps |
@@ -51,7 +53,7 @@ The 16 moods (neutral, happy, loved, excited, curious, surprised, focused, chill
 | `headphones_off` (Remove headphones) | music | transition | 0.9 s | Music stops |
 | `night_sleep` (Sleep with a nightcap) | rest | loop | 3.2 s | Sleep hours |
 | `blanket_nap` (Sleep under a blanket) | rest | loop | 3.6 s | Sleep after long inactivity |
-| `power_nap` (Power nap) | rest | loop | 3.4 s | Daytime inactivity ≥ 3 h |
+| `power_nap` (Power nap) | rest | loop | 3.4 s | Morning and daytime sleep while usage is not changing |
 | `late_coffee` (Late-night coffee) | rest | one-shot | 3.2 s | Coffee at night; coding starts at night |
 | `stargazing` (Watch the stars) | rest | loop | 4.0 s | Idle activity (clear night) |
 | `weekend_reading` (Weekend reading) | rest | loop | 4.2 s | Idle activity (weekend) |
@@ -69,13 +71,14 @@ The 16 moods (neutral, happy, loved, excited, curious, surprised, focused, chill
 Specific rules:
 - **Tap**, checked in this order:
   1. after 24 h or more away: welcome back
-  2. asleep: wake up
-  3. a burst of taps: playful annoyance
-  4. the very first tap: curious look
+  2. asleep at night: wake up
+  3. the very first tap: curious look
+  4. a burst of taps: playful annoyance
   5. after 8 h or more away: happy bounce
   6. the first tap of the morning: coffee
-  7. while coding: surprised
-  8. otherwise: tap reaction
+  7. asleep (daytime, no usage): wake up
+  8. while coding: surprised
+  9. otherwise: tap reaction
 - **Quota:** a reaction plays only when usage crosses a band (70% notice, 90% warning, 100% capped), with 5 points of hysteresis. A reset is celebrated only on fresh data that shows a new window. Stale data never triggers a reaction.
 - **Idle activities:** at most one per 75-second slot. Roughly half the slots stay calm. Each activity then waits 10 minutes before it can repeat.
 - **Music and coding:** each has a transition in and out, with loop variants every 24 s (music) or 40 s (coding).

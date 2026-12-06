@@ -218,9 +218,12 @@ class VaultTestRunner : Instrumentation() {
             },
             "nodata" to { check(Prefs.of(context).edit().putString("provider", "CODEX").commit()) },
         )
+        PetHost.clear(context)
         for ((state, setup) in states) {
             setup()
             val frame = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
+            // One import shows no change in usage, so Mochi sleeps instead of following the fill.
+            if (state == "fresh") check(frame.plan?.activity == com.mochi.engine.Activity.SLEEP && frame.plan?.using == false) { "${frame.plan}" }
             if (state != "nodata") check(frame.model.freshness == if (state == "stale") Freshness.STALE else Freshness.FRESH) { "$state: ${frame.model.freshness}" }
             else check(frame.model.freshness == Freshness.UNAVAILABLE && frame.model.sessionPercent == "–")
             runOnMainSync {
@@ -242,6 +245,18 @@ class VaultTestRunner : Instrumentation() {
                     "wide-system-${if (night) "dark" else "light"}-$state")
             }
             if (state == "rain") context.getSharedPreferences("klaude_env", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        // Usage rising between two imports: Mochi wakes and roams the platform.
+        PetHost.clear(context)
+        check(Prefs.of(context).edit().putString("provider", "CLAUDE").commit())
+        QuotaImport.save(context, claudeFile(now.minus(Duration.ofMinutes(10)), 55, now.epochSecond + 8040, 38, now.epochSecond + 288000))
+        UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
+        QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
+        val roaming = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
+        check(roaming.plan?.using == true && roaming.plan?.activity == com.mochi.engine.Activity.ROAM) { "${roaming.plan}" }
+        runOnMainSync {
+            for ((theme, night) in listOf("light" to false, "dark" to true)) for (size in listOf("square", "wide", "large"))
+                save(context, render(context, size, if (night) Prefs.ThemeMode.DARK else Prefs.ThemeMode.LIGHT, night, roaming), "$size-$theme-roaming")
         }
         // Behaviour poses on the real widget, for visual review.
         check(Prefs.of(context).edit().putString("provider", "CLAUDE").commit())
@@ -309,13 +324,12 @@ class VaultTestRunner : Instrumentation() {
         check(restored.met && restored.happiness.since != null && restored.lastDirect != null) { "$restored" }
         check(PetStateCodec.decode(PetStateCodec.encode(restored)) == restored)
         check(PetHost.hearts(context, t0.plusSeconds(3)) == 3f)
-        // Four days away: hearts fade (sleep hours pause it), but never below zero and never to a "death" state.
+        // Resting, a heart lasts four hours: a third is gone after 80 minutes, never below zero, never a "death" state.
+        check(PetHost.hearts(context, t0.plus(Duration.ofMinutes(79))) == 3f)
+        val third = PetHost.hearts(context, t0.plus(Duration.ofMinutes(81)))
+        check(third < 3f && third > 2.6f) { "$third" }
         val later = PetHost.hearts(context, t0.plus(Duration.ofDays(4)))
         check(later < 3f && later >= 0f) { "$later" }
-        // The gentle rate fades half as fast.
-        check(Prefs.of(context).edit().putString("heartsFade", "GENTLE").commit())
-        check(PetHost.hearts(context, t0.plus(Duration.ofDays(4))) > later)
-        check(Prefs.of(context).edit().remove("heartsFade").commit())
         // Decay can be switched off.
         check(Prefs.of(context).edit().putBoolean("decay", false).commit())
         check(PetHost.hearts(context, t0.plus(Duration.ofDays(4))) == 3f)

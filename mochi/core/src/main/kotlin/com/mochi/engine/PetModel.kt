@@ -7,7 +7,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 enum class DayPart { MORNING, DAY, EVENING, NIGHT }
-enum class Activity { IDLE, FOCUS, SLEEP, GROOVE, WEATHER }
+enum class Activity { IDLE, FOCUS, SLEEP, GROOVE, WEATHER, ROAM }
 enum class Playback { PLAYING, PAUSED, STOPPED, UNKNOWN }
 enum class DataQuality { FRESH, STALE, UNAVAILABLE }
 
@@ -63,6 +63,14 @@ data class PetSettings(
     val idleEvery: Duration = Duration.ofSeconds(75),
     /** Daytime inactivity after which Mochi takes a power nap. */
     val napAfterInactivity: Duration = Duration.ofHours(3),
+    /** Mochi sleeps whenever the session meter is not rising, and roams the platform while it rises. */
+    val sleepWhenUnused: Boolean = true,
+    /** After a rise is observed, the user counts as active this much longer. */
+    val usingGrace: Duration = Duration.ofMinutes(20),
+    /** Two imports further apart than this do not prove the time between them was active. */
+    val usingGapMax: Duration = Duration.ofHours(3),
+    /** A touch keeps an unused Mochi awake this long. */
+    val awakeAfterTouch: Duration = Duration.ofMinutes(5),
     val happiness: HappinessConfig = HappinessConfig(),
 ) {
     init {
@@ -99,7 +107,14 @@ data class RenderPlan(
     val refreshAt: Instant? = null,
     /** Happiness, 0–3 hearts. */
     val hearts: Float = Happiness.MAX,
+    /** Where Mochi stands on the platform, 0 (left) to 1 (right). */
+    val x: Float = PetState.HOME_X,
+    /** True while the user is using Claude (the session meter is rising). */
+    val using: Boolean = false,
 )
+
+/** The last session level seen and when it was captured, kept only to notice that it is rising. */
+data class UsageMark(val windowId: String?, val level: Int, val at: Instant)
 
 /** Threshold band memory for one meter, keyed by its window identity. */
 data class MeterMemory(val windowId: String?, val band: Int)
@@ -128,7 +143,16 @@ data class PetState(
     val codingSince: Instant? = null,
     /** The idle slot whose activity has been played or skipped. */
     val idleSlot: Long? = null,
-)
+    /** Usage observation: the last session level, and the latest stretch of active use. */
+    val lastUsage: UsageMark? = null,
+    val usingSpan: ActiveSpan? = null,
+    /** Where Mochi last stopped roaming; Mochi sleeps there. */
+    val restX: Float = HOME_X,
+) {
+    companion object {
+        const val HOME_X = 0.5f
+    }
+}
 
 sealed interface PetEvent {
     /** Direct, user-initiated interactions. */

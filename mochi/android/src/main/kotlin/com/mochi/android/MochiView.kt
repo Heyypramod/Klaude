@@ -2,7 +2,9 @@ package com.mochi.android
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.GestureDetector
@@ -22,8 +24,12 @@ import kotlin.random.Random
 
 /**
  * The full-fidelity companion: animates only while visible, blinks on a random 3–7 s schedule,
- * eases palettes in OKLab, and turns touch into engine events (tap, double tap, long press, stroke).
- * Uses monotonic time for animation (§09).
+ * eases palettes in OKLab, walks to wherever the engine sends Mochi ([RenderPlan.x]), and turns touch
+ * into engine events (tap, double tap, long press, stroke). Uses monotonic time for animation (§09).
+ *
+ * Frames are drawn in software into one reused bitmap at [FPS] frames per second: the character is
+ * small, so this costs little, and it keeps per-frame gradient shaders off the GPU pipeline (which
+ * some software-rendered emulators could not sustain) and saves battery compared with 60 fps.
  */
 class MochiView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -46,6 +52,11 @@ class MochiView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private var nextBlink = SystemClock.uptimeMillis() + 3000
     private var blinkStart = -1L
     private val density = resources.displayMetrics.density
+    private var frameBitmap: Bitmap? = null
+    private var frameCanvas: Canvas? = null
+    /** Where Mochi is drawn now, 0–1 along the stage; NaN until the first frame. */
+    private var shownX = Float.NaN
+    private var lastFrame = 0L
 
     private fun startPaletteBlend(from: Mood, to: Mood) {
         fromPalette = currentPalette(SystemClock.uptimeMillis(), from)
@@ -75,15 +86,42 @@ class MochiView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         val w = width.toFloat() - paddingLeft - paddingRight
         val h = height.toFloat() - paddingTop - paddingBottom
         if (w <= 0 || h <= 0) return
-        val detail = if (minOf(w, h) / density < 56f) Detail.SMALL else Detail.FULL
-        canvas.save()
-        canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
-        CanvasRenderer.draw(canvas, MochiArt.frame(plan, t, w, h, detail, blink, currentPalette(now)))
-        canvas.restore()
+        // Mochi lives in a box about as wide as it is tall, which travels along the stage.
+        val boxW = minOf(w, h * BOX_RATIO)
+        val walking = moveToward(plan.x.coerceIn(0f, 1f), now, animate)
+        val detail = if (minOf(boxW, h) / density < 56f) Detail.SMALL else Detail.FULL
+        val bmp = bitmapFor(boxW.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1))
+        bmp.eraseColor(Color.TRANSPARENT)
+        CanvasRenderer.draw(frameCanvas!!, MochiArt.frame(plan, t, boxW, h, detail, blink, currentPalette(now)))
+        canvas.drawBitmap(bmp, paddingLeft + (w - boxW) * shownX, paddingTop.toFloat(), null)
+        lastFrame = now
         val loop = Clips.spec(plan.clip).loop
         val settling = !loop && now - clipStart <= Clips.ms(plan.clip)
-        if (animate && isShown && (loop || settling || now - blendStart < blendMs || blinkStart >= 0)) postInvalidateOnAnimation()
-        else if (animate && isShown) postInvalidateDelayed((nextBlink - now).coerceIn(16, 7000))
+        if (animate && isShown && (loop || settling || walking || now - blendStart < blendMs || blinkStart >= 0))
+            postInvalidateDelayed(1000L / FPS)
+        else if (animate && isShown) postInvalidateDelayed((nextBlink - now).coerceIn(1000L / FPS, 7000))
+    }
+
+    /** Eases the drawn position toward the target at walking speed. Returns true while still moving. */
+    private fun moveToward(target: Float, now: Long, animate: Boolean): Boolean {
+        if (shownX.isNaN() || !animate) { shownX = target; return false }
+        val dt = ((now - lastFrame).coerceIn(0, 100)) / 1000f
+        val step = WALK_SPEED * dt
+        val d = target - shownX
+        shownX = if (kotlin.math.abs(d) <= step) target else shownX + step * kotlin.math.sign(d)
+        return shownX != target
+    }
+
+    private fun bitmapFor(w: Int, h: Int): Bitmap {
+        val current = frameBitmap
+        if (current != null && current.width == w && current.height == h) return current
+        current?.recycle()
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { frameBitmap = it; frameCanvas = Canvas(it) }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        frameBitmap?.recycle(); frameBitmap = null; frameCanvas = null
     }
 
     private fun blink(now: Long): Float {
@@ -156,5 +194,9 @@ class MochiView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     private companion object {
         val NO_BLINK = setOf(Mood.ASLEEP, Mood.HAPPY, Mood.LOVED, Mood.CELEBRATE)
+        const val FPS = 24L
+        const val BOX_RATIO = 1.05f
+        /** Fraction of the stage per second: a calm stroll. */
+        const val WALK_SPEED = 0.16f
     }
 }
