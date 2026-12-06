@@ -66,6 +66,8 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: bash .github/run-vault-tests.sh
       - name: Upload screenshots, recording and report
         if: always()

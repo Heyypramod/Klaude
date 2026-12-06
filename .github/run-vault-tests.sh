@@ -2,13 +2,23 @@
 set -euo pipefail
 
 mkdir -p captures
+# adb on a busy software-rendered emulator sometimes drops to "offline". Reconnect and retry before giving up.
+a() {
+  local i
+  for i in 1 2 3; do
+    timeout 90 adb "$@" && return 0
+    echo "adb $1 failed (attempt $i); reconnecting" >&2
+    adb reconnect offline > /dev/null 2>&1; timeout 120 adb wait-for-device; sleep 3
+  done
+  return 1
+}
 # Before: the pre-redesign checkpoint's own widget captures, from its own test runner.
 if [ -f before/app/build/outputs/apk/debug/app-debug.apk ]; then
-  adb install -r before/app/build/outputs/apk/debug/app-debug.apk
-  adb install -r before/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  a install -r before/app/build/outputs/apk/debug/app-debug.apk
+  a install -r before/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
   adb shell am instrument -w -r com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r' > captures/before-instrumentation.txt || true
   for mode in light dark; do for size in square wide large; do
-    adb exec-out run-as com.klaude cat "files/$size-$mode.png" > "captures/before-$size-$mode.png" || true
+    a exec-out run-as com.klaude cat "files/$size-$mode.png" > "captures/before-$size-$mode.png" || true
   done; done
   timeout 60 adb shell am start -W -n com.klaude/.MainActivity --ez overview true || true
   sleep 2
@@ -17,14 +27,15 @@ if [ -f before/app/build/outputs/apk/debug/app-debug.apk ]; then
   adb uninstall com.klaude || true
 fi
 
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+a install -r app/build/outputs/apk/debug/app-debug.apk
+a install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+timeout 120 adb wait-for-device
 output=$(adb shell am instrument -w -r com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r')
 printf '%s\n' "$output" | tee captures/instrumentation-report.txt
 
 # Widget captures rendered by the runner (3 sizes x light/dark x states, poses, hearts).
-for f in $(adb shell run-as com.klaude ls files/captures | tr -d '\r'); do
-  adb exec-out run-as com.klaude cat "files/captures/$f" > "captures/$f"
+for f in $(a shell run-as com.klaude ls files/captures | tr -d '\r'); do
+  a exec-out run-as com.klaude cat "files/captures/$f" > "captures/$f"
 done
 
 grep -qx 'INSTRUMENTATION_CODE: -1' <<< "$output"
@@ -35,7 +46,6 @@ if grep -q '^FAIL ' <<< "$output"; then exit 1; fi
 # Everything below is evidence gathering. A failure here is logged, never fatal: the tests above decide
 # the job. Each adb call has a timeout so a dropped connection cannot hang the run.
 set +e +o pipefail
-a() { timeout 60 adb "$@"; }
 shot() { a wait-for-device; a exec-out screencap -p > "captures/$1.png" && echo "captured $1" || echo "capture failed: $1"; }
 a logcat -c
 
