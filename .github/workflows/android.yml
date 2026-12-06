@@ -33,8 +33,8 @@ jobs:
         run: |
           for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
             permissions="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk")"
-            if grep -Fq 'android.permission.INTERNET' <<< "$permissions"; then
-              echo "The demo APK must not declare INTERNET: $apk"
+            if grep '^uses-permission' <<< "$permissions" | grep -Fv "name='android.permission.INTERNET'"; then
+              echo "Unexpected permission: $apk"
               exit 1
             fi
           done

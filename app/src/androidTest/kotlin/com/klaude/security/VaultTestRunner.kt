@@ -113,13 +113,22 @@ class VaultTestRunner : Instrumentation() {
             val second = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
             second.eraseColor(android.graphics.Color.WHITE)
             val clip = MascotClip(listOf(first, second))
+            val idle = com.klaude.widget.PetScene.clip(8, 75, null, 0, true, true)
+            check(idle.playback(true).size == 20)
+            val morning = idle.playback(false).single()
+            for (other in listOf(
+                com.klaude.widget.PetScene.clip(0, 75, null, 0, true, false),
+                com.klaude.widget.PetScene.clip(8, 20, null, 0, true, false),
+                com.klaude.widget.PetScene.clip(8, 75, 95, 0, true, false),
+                com.klaude.widget.PetScene.clip(8, 75, null, 2, true, false),
+            )) check(!morning.sameAs(other.playback(false).single()))
             val before = UsageWidget.views(context, -1, WidgetUsage.from(snapshot, Instant.EPOCH), clip = clip)
             val widget = before.apply(context, null)
             val flipper = widget.findViewById<ViewFlipper>(R.id.mascot_flip)
             check(if (android.os.Build.VERSION.SDK_INT >= 31) flipper?.childCount == 2 else flipper == null)
             check(clip.playback(false).size == 1)
             UsageWidget.views(context, 0, null, disconnected = true).reapply(context, widget)
-            check(widget.findViewById<TextView>(R.id.widget_status).text == "Claude · Disconnected")
+            check(widget.findViewById<TextView>(R.id.widget_status).text == "Claude Â· Disconnected")
             check(widget.findViewById<View>(R.id.widget_quotas).visibility == View.GONE)
             check(widget.findViewById<TextView>(R.id.session).text.isEmpty())
             check(widget.findViewById<TextView>(R.id.weekly_reset).text.isEmpty())
@@ -133,7 +142,7 @@ class VaultTestRunner : Instrumentation() {
             now,
         )
         val display = WidgetUsage.from(snapshot, now)
-        check(display.session == WidgetUsage.Meter("5h session · 62%", 62, "Resets in 1h 0m"))
+        check(display.session == WidgetUsage.Meter("5h session Â· 62%", 62, "Resets in 1h 0m"))
         check(display.weekly == WidgetUsage.Meter("7d weekly", 0, "Unavailable"))
         check(runCatching { UsageWidget.views(context, 0, display) }.exceptionOrNull() is IllegalArgumentException)
         runOnMainSync {
@@ -142,7 +151,7 @@ class VaultTestRunner : Instrumentation() {
             check(widget.findViewById<TextView>(R.id.session_percent).text.isEmpty())
             check(widget.findViewById<TextView>(R.id.weekly_reset).text == "Reset unavailable")
         }
-        check(context.checkSelfPermission("android.permission.INTERNET") == PackageManager.PERMISSION_DENIED)
+        check(context.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_DENIED)
     }
 
     private fun keys() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

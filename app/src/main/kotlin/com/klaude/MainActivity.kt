@@ -215,6 +215,15 @@ class MainActivity : Activity() {
     private fun settings() {
         title("Settings")
         card("Usage unavailable", "A live Claude usage source is not connected.")
+        switchRow("Use IP time zone", "ipapi.co receives your public IP to find the local time zone. Offline, Klaude uses the device clock when the cached zone expires.", options.getBoolean("ipSky", false)) { enabled ->
+            options.edit().putBoolean("ipSky", enabled).putLong("zoneGeneration", System.nanoTime())
+                .remove("skyZone").remove("zoneAt").remove("zoneAttempt").apply()
+            val app = applicationContext
+            Thread {
+                if (enabled) com.klaude.widget.PetClock.update(app)
+                UsageWidget.refresh(app)
+            }.start()
+        }
         option("Mascot animation", "Small reactions to touch.", "animation", true, Screen.SETTINGS)
         option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.SETTINGS)
         option("Reduced motion", "Keep Klaude still when the widget is tapped.", "reducedMotion", false, Screen.SETTINGS)
