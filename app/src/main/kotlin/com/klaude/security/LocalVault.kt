@@ -17,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 internal class LocalVault(context: Context, private val keyAlias: String = KEY_ALIAS) {
     private val directory = File(context.noBackupFilesDir, "vault")
 
-    enum class Entry(val fileName: String) { CREDENTIAL("credential"), USAGE("usage") }
+    enum class Entry(val fileName: String) { CREDENTIAL("credential"), USAGE("usage"), CODEX("codex") }
 
     sealed interface Read {
         data class Found(val bytes: ByteArray) : Read

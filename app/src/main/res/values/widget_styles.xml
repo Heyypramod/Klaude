@@ -13,4 +13,12 @@
         <item name="android:textSize">11sp</item>
         <item name="android:includeFontPadding">false</item>
     </style>
+    <style name="KlaudeWidgetBig">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:textFontWeight">700</item>
+        <item name="android:textColor">@color/klaude_text</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
 </resources>

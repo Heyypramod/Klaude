@@ -5,38 +5,77 @@ import android.app.Instrumentation
 import android.app.job.JobScheduler
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
+import com.klaude.CodexImport
+import com.klaude.Prefs
+import com.klaude.QuotaImport
 import com.klaude.R
-import android.graphics.Bitmap
-import android.widget.ViewFlipper
+import com.klaude.env.EnvStore
+import com.klaude.music.MusicState
+import com.klaude.pet.PetHost
+import com.klaude.usage.Freshness
+import com.klaude.usage.Provider
+import com.klaude.usage.ProviderUsage
 import com.klaude.usage.QuotaPeriod
 import com.klaude.usage.QuotaWindow
+import com.klaude.usage.Redact
 import com.klaude.usage.UsageSnapshot
-import com.klaude.widget.WidgetUsage
+import com.klaude.usage.WindowLabels
 import com.klaude.widget.UsageWidget
 import com.klaude.widget.WidgetClock
-import com.klaude.widget.MascotClip
+import com.klaude.widget.WidgetModel
+import com.klaude.widget.resetLabel
+import com.mochi.android.PetStore
+import com.mochi.engine.Clips
+import com.mochi.engine.PetEvent
+import com.mochi.engine.PetState
+import com.mochi.engine.PetStateCodec
+import com.mochi.env.GeoPoint
+import com.mochi.env.Theme
+import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
+import java.time.Duration
 import java.time.Instant
 
+/**
+ * On-device checks, run in CI on an emulator. Each case prints PASS or FAIL; the script counts them.
+ * With `-e seed true` it instead leaves synthetic, clearly test-only data in place for app screenshots.
+ */
 class VaultTestRunner : Instrumentation() {
+    private var seed = false
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        seed = arguments?.getString("seed") == "true"
         start()
     }
 
     override fun onStart() {
         val context = targetContext
+        if (seed) {
+            val result = runCatching { seedForScreens(context) }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+                Bundle().apply { putString("stream", "\n" + (if (result.isSuccess) "SEEDED" else "SEED FAILED: ${result.exceptionOrNull()}") + "\n") })
+            return
+        }
         val vault = LocalVault(context)
         val cases = linkedMapOf<String, () -> Unit>(
             "roundTripAndFreshNonce" to { roundTrip(context, vault) },
             "missingAndReplacedKey" to { missingAndReplacedKey(vault) },
             "disconnectWipesLocalData" to { disconnect(context, vault) },
             "captureWidgetSizes" to { captureWidgets(context) },
-            "widgetBoundaryAndNetworkPermission" to { boundary(context) },
+            "widgetBoundaryAndPermissions" to { boundary(context) },
+            "happinessPersistsAcrossRestart" to { happiness(context) },
+            "codexImportValidatesAndNormalises" to { codex(context, vault) },
+            "credentialsNeverReachWidgetOrLogs" to { credentials(context, vault) },
+            "providerFreshnessStates" to { freshness(context) },
+            "themeComesFromSettingNotClock" to { theme(context) },
         )
         val report = StringBuilder()
         var failed = false
@@ -56,6 +95,8 @@ class VaultTestRunner : Instrumentation() {
             putString("stream", "\n$report")
         })
     }
+
+    // ---- vault ---------------------------------------------------------------------------------
 
     private fun roundTrip(context: Context, vault: LocalVault) {
         val token = "synthetic token used by the vault test".encodeToByteArray()
@@ -90,100 +131,324 @@ class VaultTestRunner : Instrumentation() {
     }
 
     private fun disconnect(context: Context, vault: LocalVault) {
+        connect(context)
         vault.write(LocalVault.Entry.CREDENTIAL, "synthetic credential".encodeToByteArray())
         vault.write(LocalVault.Entry.USAGE, "synthetic usage snapshot".encodeToByteArray())
-        val preferences = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
-        check(preferences.edit().putLong("start", 1).putBoolean("enabled", true).commit())
+        vault.write(LocalVault.Entry.CODEX, "synthetic codex snapshot".encodeToByteArray())
+        check(Prefs.of(context).edit().putLong("start", 1).putString("theme", "DARK").commit())
+        PetHost.send(context, PetEvent.Hug)
+        EnvStore.setManual(context, GeoPoint(51.5, -0.1))
+        MusicState.set(context, true)
         val scheduler = checkNotNull(context.getSystemService(JobScheduler::class.java))
         WidgetClock.updateSchedule(context, true)
         check(scheduler.getPendingJob(LocalData.USAGE_REFRESH_JOB_ID) != null)
         LocalData.disconnect(context)
         LocalData.disconnect(context)
-        check(vault.read(LocalVault.Entry.CREDENTIAL) == LocalVault.Read.Missing)
-        check(vault.read(LocalVault.Entry.USAGE) == LocalVault.Read.Missing)
+        for (entry in LocalVault.Entry.entries) check(vault.read(entry) == LocalVault.Read.Missing) { "$entry survived" }
         check(!keys().containsAlias(LocalVault.KEY_ALIAS))
         check(!File(context.noBackupFilesDir, "vault").exists())
         check(scheduler.getPendingJob(LocalData.USAGE_REFRESH_JOB_ID) == null)
-        check(preferences.all == mapOf("disconnected" to true))
-        val snapshot = UsageSnapshot(
-            mapOf(QuotaPeriod.SESSION to QuotaWindow("5h", 62, null)),
-            Instant.EPOCH,
-        )
+        check(Prefs.of(context).all == mapOf("disconnected" to true)) { "Settings survived: ${Prefs.of(context).all.keys}" }
+        for (file in listOf("mochi", "klaude_env", "klaude_music"))
+            check(context.getSharedPreferences(file, Context.MODE_PRIVATE).all.isEmpty()) { "$file survived" }
         runOnMainSync {
-            val first = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
-            val second = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
-            second.eraseColor(android.graphics.Color.WHITE)
-            val clip = MascotClip(listOf(first, second))
-            val idle = com.klaude.widget.PetScene.clip(8, 75, null, 0, true, true)
-            check(idle.playback(true).size == 20)
-            val morning = idle.playback(false).single()
-            for (other in listOf(
-                com.klaude.widget.PetScene.clip(0, 75, null, 0, true, false),
-                com.klaude.widget.PetScene.clip(8, 20, null, 0, true, false),
-                com.klaude.widget.PetScene.clip(8, 75, 95, 0, true, false),
-                com.klaude.widget.PetScene.clip(8, 75, null, 2, true, false),
-            )) check(!morning.sameAs(other.playback(false).single()))
-            val before = UsageWidget.views(context, -1, WidgetUsage.from(snapshot, Instant.EPOCH), clip = clip)
-            val widget = before.apply(context, null)
-            val flipper = widget.findViewById<ViewFlipper>(R.id.mascot_flip)
-            check(if (android.os.Build.VERSION.SDK_INT >= 31) flipper?.childCount == 2 else flipper == null)
-            check(clip.playback(false).size == 1)
-            UsageWidget.views(context, 0, null, disconnected = true).reapply(context, widget)
-            check(widget.findViewById<TextView>(R.id.widget_status).text == "Claude · Disconnected")
-            check(widget.findViewById<View>(R.id.widget_quotas).visibility == View.GONE)
-            check(widget.findViewById<TextView>(R.id.session).text.isEmpty())
-            check(widget.findViewById<TextView>(R.id.weekly_reset).text.isEmpty())
+            val frame = UsageWidget.frame(context, PetEvent.Tick, Instant.now())
+            val widget = UsageWidget.views(context, R.layout.usage_widget, 318, 158, frame, Prefs.ThemeMode.LIGHT, false).apply(context, null)
+            check(widget.findViewById<TextView>(R.id.widget_status)!!.text == "Claude · Disconnected")
+            check(widget.findViewById<View>(R.id.widget_quotas)!!.visibility == View.GONE)
+            check(widget.findViewById<View>(R.id.hearts)!!.visibility == View.GONE)
+            check(widget.findViewById<TextView>(R.id.widget_updated)!!.text == "Open Klaude to import usage")
+        }
+        check(context.getSharedPreferences("mochi", Context.MODE_PRIVATE).all.isEmpty()) { "Rendering recreated the pet" }
+    }
+
+    // ---- widget --------------------------------------------------------------------------------
+
+    private fun claudeFile(captured: Instant, session: Int, sessionReset: Long, weekly: Int, weeklyReset: Long) =
+        JSONObject().put("captured_at", captured.epochSecond).put("rate_limits", JSONObject()
+            .put("five_hour", JSONObject().put("used_percentage", session).put("resets_at", sessionReset))
+            .put("seven_day", JSONObject().put("used_percentage", weekly).put("resets_at", weeklyReset)))
+
+    private fun connect(context: Context) = check(Prefs.of(context).edit().remove("disconnected").commit())
+
+    private fun render(context: Context, size: String, mode: Prefs.ThemeMode, night: Boolean, frame: UsageWidget.Frame): View {
+        val config = android.content.res.Configuration(context.resources.configuration)
+        config.uiMode = (config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            (if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+        val themed = context.createConfigurationContext(config)
+        val (layout, w, h) = when (size) {
+            "square" -> Triple(R.layout.widget_square, 158, 158)
+            "large" -> Triple(R.layout.widget_large, 318, 318)
+            else -> Triple(R.layout.usage_widget, 318, 158)
+        }
+        val view = UsageWidget.views(themed, layout, w, h, frame, mode, false).apply(themed, FrameLayout(themed))
+        val density = themed.resources.displayMetrics.density
+        val pw = (w * density).toInt(); val ph = (h * density).toInt()
+        view.measure(View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, pw, ph)
+        return view
+    }
+
+    private fun save(context: Context, view: View, name: String) {
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bitmap))
+        File(context.filesDir, "captures").mkdirs()
+        File(context.filesDir, "captures/$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun texts(view: View): List<String> = when (view) {
+        is TextView -> listOf(view.text.toString())
+        is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
+        else -> emptyList()
+    } + listOfNotNull(view.contentDescription?.toString())
+
+    private fun captureWidgets(context: Context) {
+        connect(context)
+        val now = Instant.now()
+        EnvStore.setManual(context, GeoPoint(51.5, -0.1))
+        val states = linkedMapOf<String, () -> Unit>(
+            "fresh" to { QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000)) },
+            "stale" to { QuotaImport.save(context, claudeFile(now.minus(Duration.ofHours(2)), 47, now.epochSecond + 3600, 71, now.epochSecond + 200000)) },
+            "near-limit" to { QuotaImport.save(context, claudeFile(now, 94, now.epochSecond + 1500, 88, now.epochSecond + 90000)) },
+            "rain" to {
+                QuotaImport.save(context, claudeFile(now, 35, now.epochSecond + 12000, 22, now.epochSecond + 400000))
+                context.getSharedPreferences("klaude_env", Context.MODE_PRIVATE).edit()
+                    .putLong("weatherAt", now.toEpochMilli()).putInt("weatherCode", 63).putFloat("wind", 12f).commit()
+            },
+            "nodata" to { check(Prefs.of(context).edit().putString("provider", "CODEX").commit()) },
+        )
+        for ((state, setup) in states) {
+            setup()
+            val frame = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
+            if (state != "nodata") check(frame.model.freshness == if (state == "stale") Freshness.STALE else Freshness.FRESH) { "$state: ${frame.model.freshness}" }
+            else check(frame.model.freshness == Freshness.UNAVAILABLE && frame.model.sessionPercent == "–")
+            runOnMainSync {
+                for ((theme, night) in listOf("light" to false, "dark" to true)) for (size in listOf("square", "wide", "large")) {
+                    val mode = if (night) Prefs.ThemeMode.DARK else Prefs.ThemeMode.LIGHT
+                    val view = render(context, size, mode, night, frame)
+                    val shown = texts(view)
+                    when (state) {
+                        "fresh" -> check(view.findViewById<TextView>(R.id.session_percent)!!.text == "62%" && "5-hour session" in shown) { "$size $shown" }
+                        "stale" -> check(view.findViewById<View>(R.id.widget_updated)!!.visibility == View.VISIBLE &&
+                            view.findViewById<TextView>(R.id.widget_updated)!!.text.startsWith("Updated 2h ago"))
+                        "nodata" -> check(view.findViewById<TextView>(R.id.session_reset)!!.text == "No data")
+                    }
+                    save(context, view, "$size-$theme-$state")
+                    if (state == "fresh") save(context, view, "$size-$theme") // the names earlier releases used
+                }
+                // System theme: on Android 12+ both versions travel with the widget and the launcher picks.
+                for (night in listOf(false, true)) save(context, render(context, "wide", Prefs.ThemeMode.SYSTEM, night, frame),
+                    "wide-system-${if (night) "dark" else "light"}-$state")
+            }
+            if (state == "rain") context.getSharedPreferences("klaude_env", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        // Behaviour poses on the real widget, for visual review.
+        check(Prefs.of(context).edit().putString("provider", "CLAUDE").commit())
+        QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
+        val base = UsageWidget.frame(context, PetEvent.Tick, Instant.now())
+        runOnMainSync {
+            for (clip in listOf("idle_breathe", "happy_bounce", "coffee_sip", "groove", "typing", "limit_warning",
+                    "night_sleep", "umbrella_walk", "hug", "confetti")) {
+                val plan = base.plan!!.copy(clip = clip, mood = Clips.spec(clip).mood ?: base.plan!!.mood)
+                val frame = UsageWidget.Frame(base.model, plan, base.hearts, base.sky, base.now)
+                save(context, render(context, "wide", Prefs.ThemeMode.LIGHT, false, frame), "pose-$clip")
+            }
+            for (hearts in listOf(3f, 1.75f, 0.5f)) {
+                val frame = UsageWidget.Frame(base.model, base.plan!!.copy(hearts = hearts), hearts, base.sky, base.now)
+                save(context, render(context, "square", Prefs.ThemeMode.LIGHT, false, frame), "hearts-$hearts")
+            }
         }
     }
 
     private fun boundary(context: Context) {
-        val now = Instant.parse("2026-12-01T00:00:00Z")
-        val snapshot = UsageSnapshot(
-            mapOf(QuotaPeriod.SESSION to QuotaWindow("<synthetic account metadata>", 62, now.plusSeconds(3600))),
-            now,
-        )
-        val display = WidgetUsage.from(snapshot, now)
-        check(display.session == WidgetUsage.Meter("5h session · 62%", 62, "Resets in 1h 0m"))
-        check(display.weekly == WidgetUsage.Meter("7d weekly", 0, "Unavailable"))
-        check(runCatching { UsageWidget.views(context, 0, display) }.exceptionOrNull() is IllegalArgumentException)
-        runOnMainSync {
-            val widget = UsageWidget.views(context, 0, null).apply(context, null)
-            check(widget.findViewById<TextView>(R.id.widget_status).text == "Usage unavailable")
-            check(widget.findViewById<TextView>(R.id.session_percent).text.isEmpty())
-            check(widget.findViewById<TextView>(R.id.weekly_reset).text == "Reset unavailable")
-        }
-        check(context.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_DENIED)
-    }
-
-    private fun captureWidgets(context: Context) {
+        connect(context)
+        check(runCatching { QuotaWindow("Daily limit", 10, null) }.exceptionOrNull() is IllegalArgumentException)
+        check(WindowLabels.SESSION == "5-hour session" && WindowLabels.forMinutes(300) == "5-hour session")
         val now = Instant.now()
-        val input = org.json.JSONObject().put("captured_at", now.epochSecond).put("rate_limits",
-            org.json.JSONObject().put("five_hour", org.json.JSONObject().put("used_percentage", 62).put("resets_at", now.epochSecond+8040))
-                .put("seven_day", org.json.JSONObject().put("used_percentage", 38).put("resets_at", now.epochSecond+288000)))
-        com.klaude.QuotaImport.save(context, input)
-        val snapshot = checkNotNull(com.klaude.QuotaImport.read(context))
-        check(snapshot.windows.size == 2)
+        QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 3600, 38, now.epochSecond + 288000))
+        val claude = checkNotNull(QuotaImport.read(context))
+        check(claude.windows[QuotaPeriod.SESSION]?.label == "5-hour session")
+        val frame = UsageWidget.frame(context, PetEvent.Tick, now)
         runOnMainSync {
-            for ((name, mode) in listOf("light" to 16, "dark" to 32)) {
-                val config = android.content.res.Configuration(context.resources.configuration)
-                config.uiMode = (config.uiMode and 48.inv()) or mode
-                val themed = context.createConfigurationContext(config)
-                for ((size, width, height) in listOf(Triple("square",158,158), Triple("wide",318,158), Triple("large",318,318))) {
-                    val layout = when(size) { "square" -> R.layout.widget_square; "large" -> R.layout.widget_large; else -> R.layout.usage_widget }
-                    val host = android.widget.FrameLayout(themed)
-                    val view = UsageWidget.views(themed, -1, WidgetUsage.from(snapshot, now, true), animate=false, previewLayout=layout).apply(themed,host)
-                    val density = themed.resources.displayMetrics.density
-                    val w = (width*density).toInt()
-                    val h = (height*density).toInt()
-                    view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
-                    view.layout(0,0,w,h)
-                    check(view.findViewById<TextView>(R.id.session_percent).text == "62%")
-                    val bitmap = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
-                    view.draw(android.graphics.Canvas(bitmap))
-                    File(context.filesDir,"$size-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
-                }
+            for (size in listOf("square", "wide", "large")) {
+                val shown = texts(render(context, size, Prefs.ThemeMode.LIGHT, false, frame))
+                check(shown.none { it.contains("daily", ignoreCase = true) }) { "Daily label: $shown" }
             }
         }
+        // Permissions: network and optional coarse location only. No microphone, no fine location.
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        val requested = info.requestedPermissions.orEmpty().toSet()
+        check(requested == setOf("android.permission.INTERNET", "android.permission.ACCESS_COARSE_LOCATION")) { "$requested" }
+        check("android.permission.RECORD_AUDIO" !in requested)
+        check(context.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_DENIED)
+        check(context.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_DENIED)
+        // Denied location: the app keeps working with the clock sky and makes no astronomy claims.
+        check(context.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") == PackageManager.PERMISSION_DENIED)
+        EnvStore.setMode(context, EnvStore.Mode.APPROXIMATE)
+        check(!EnvStore.refreshIfDue(context))
+        check(EnvStore.location(context) == null)
+        val sky = EnvStore.sky(context)
+        check(!sky.located && sky.sunAzimuth == null && sky.moon.altitude == null)
+        check(UsageWidget.frame(context, PetEvent.Tick, Instant.now()).plan != null)
+        // Manual entry is rounded before it is stored.
+        EnvStore.setManual(context, GeoPoint(51.50735, -0.12776))
+        check(EnvStore.location(context) == GeoPoint(51.5, -0.1)) { "${EnvStore.location(context)}" }
+        check(EnvStore.sky(context).located)
+    }
+
+    // ---- Mochi ---------------------------------------------------------------------------------
+
+    private fun happiness(context: Context) {
+        connect(context)
+        val t0 = Instant.now()
+        PetHost.send(context, PetEvent.Tap, t0)
+        PetHost.send(context, PetEvent.Hug, t0.plusSeconds(2))
+        // A new store reads what the old one wrote, as after a process restart.
+        val restored = PetStore(context).load()
+        check(restored.met && restored.happiness.since != null && restored.lastDirect != null) { "$restored" }
+        check(PetStateCodec.decode(PetStateCodec.encode(restored)) == restored)
+        check(PetHost.hearts(context, t0.plusSeconds(3)) == 3f)
+        // Four days away: hearts fade (sleep hours pause it), but never below zero and never to a "death" state.
+        val later = PetHost.hearts(context, t0.plus(Duration.ofDays(4)))
+        check(later < 3f && later >= 0f) { "$later" }
+        // Decay can be switched off.
+        check(Prefs.of(context).edit().putBoolean("decay", false).commit())
+        check(PetHost.hearts(context, t0.plus(Duration.ofDays(4))) == 3f)
+        // Low hearts change the mood gently; the plan stays visible and drawable.
+        val plan = PetHost.send(context, PetEvent.Tick, t0.plus(Duration.ofDays(4)))
+        check(plan.visible)
+        // Clearing pet data starts fresh without touching usage or settings.
+        PetHost.clear(context)
+        check(PetStore(context).load() == PetState())
+        check(!Prefs.of(context).getBoolean("decay", true))
+    }
+
+    // ---- providers -----------------------------------------------------------------------------
+
+    private fun codex(context: Context, vault: LocalVault) {
+        connect(context)
+        val now = Instant.now()
+        val file = """{"captured_at": ${now.epochSecond - 60}, "access_token": "sk-ant-synthetic-secret-0123456789",
+            "rate_limits": {"primary": {"used_percent": 41.5, "window_minutes": 300, "resets_in_seconds": 7200},
+            "secondary": {"used_percent": 12, "window_minutes": 10080, "resets_at": ${now.epochSecond + 400000}}}}"""
+        CodexImport.save(context, file)
+        val snapshot = checkNotNull(CodexImport.read(context))
+        check(snapshot.windows[QuotaPeriod.SESSION] == QuotaWindow("5-hour session", 42, Instant.ofEpochSecond(now.epochSecond - 60 + 7200)))
+        check(snapshot.windows[QuotaPeriod.WEEKLY]?.usedPercent == 12 && snapshot.windows[QuotaPeriod.WEEKLY]?.label == "Weekly")
+        val stored = vault.read(LocalVault.Entry.CODEX) as LocalVault.Read.Found
+        val text = stored.bytes.decodeToString(); stored.bytes.fill(0)
+        check("sk-ant" !in text && "access_token" !in text) { "Unrelated fields were stored" }
+        check(!File(context.noBackupFilesDir, "vault/codex").readBytes().decodeToString().contains("used_percent"))
+        val rejected = listOf(
+            "{}",
+            "not json",
+            """{"captured_at": ${now.epochSecond + 3600}, "rate_limits": {"primary": {"used_percent": 5, "window_minutes": 300, "resets_in_seconds": 60}}}""",
+            """{"captured_at": ${now.epochSecond}, "rate_limits": {"primary": {"used_percent": 150, "window_minutes": 300, "resets_in_seconds": 60}}}""",
+            """{"captured_at": ${now.epochSecond - 90000}, "rate_limits": {"primary": {"used_percent": 5, "window_minutes": 300, "resets_in_seconds": 60}}}""",
+            """{"captured_at": ${now.epochSecond}, "rate_limits": {"primary": {"used_percent": 5, "window_minutes": 300, "resets_in_seconds": 999999}}}""",
+        )
+        for (bad in rejected) check(runCatching { CodexImport.save(context, bad) }.isFailure) { "Accepted: $bad" }
+        // The rejected files did not replace the good import.
+        check(CodexImport.read(context)?.windows?.size == 2)
+        check(Prefs.of(context).edit().putString("provider", "CODEX").commit())
+        val frame = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
+        check(frame.model.status == "Codex" && frame.model.sessionPercent == "42%" && frame.model.weeklyPercent == "12%")
+    }
+
+    private fun credentials(context: Context, vault: LocalVault) {
+        connect(context)
+        val secrets = listOf(
+            "sk-ant-api03-AbCdEfGhIjKlMnOpQrSt", "sk-proj-0123456789abcdefABCDEF",
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+        )
+        for (s in secrets) check(s !in Redact.text("failed with $s here")) { "Not redacted: $s" }
+        check("abc.def.ghi" !in Redact.text("Authorization: Bearer abc.def.ghi"))
+        check("hunter2secret" !in Redact.text("""{"sessionKey": "hunter2secret"}"""))
+        // An import with stray secrets keeps only quota fields.
+        val now = Instant.now()
+        val file = claudeFile(now, 50, now.epochSecond + 3600, 20, now.epochSecond + 200000)
+            .put("sessionKey", secrets[0]).put("oauth", JSONObject().put("access_token", secrets[1]))
+        QuotaImport.save(context, file)
+        val stored = vault.read(LocalVault.Entry.USAGE) as LocalVault.Read.Found
+        val text = stored.bytes.decodeToString(); stored.bytes.fill(0)
+        check(secrets.none { it in text } && "sessionKey" !in text)
+        // Widget text, pet state and logs never carry them.
+        val frame = UsageWidget.frame(context, PetEvent.Tap, Instant.now())
+        runOnMainSync {
+            for (size in listOf("square", "wide", "large")) {
+                val shown = texts(render(context, size, Prefs.ThemeMode.DARK, true, frame)).joinToString("\n")
+                check(secrets.none { it in shown } && "sk-" !in shown)
+            }
+        }
+        check(secrets.none { it in PetStateCodec.encode(PetStore(context).load()) })
+        SafeLog.warn("Synthetic failure token=${secrets[0]} ${secrets[2]}", IllegalStateException(secrets[1]))
+        Thread.sleep(300)
+        val log = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-s", "Klaude:W")).inputStream.bufferedReader().readText()
+        check("Synthetic failure" in log) { "Log line not found" }
+        check(secrets.none { it in log }) { "Secret reached the log" }
+    }
+
+    private fun freshness(context: Context) {
+        val now = Instant.parse("2026-12-06T12:00:00Z")
+        val window = QuotaWindow("5-hour session", 62, now.plus(Duration.ofMinutes(121)))
+        val fresh = ProviderUsage.of(Provider.CLAUDE, UsageSnapshot(mapOf(QuotaPeriod.SESSION to window), now.minusSeconds(300)), now)
+        val stale = ProviderUsage.of(Provider.CLAUDE, UsageSnapshot(mapOf(QuotaPeriod.SESSION to window), now.minus(Duration.ofMinutes(45))), now)
+        val empty = ProviderUsage.of(Provider.CODEX, UsageSnapshot(emptyMap(), now), now)
+        val none = ProviderUsage.of(Provider.CODEX, null, now)
+        check(fresh.freshness == Freshness.FRESH && stale.freshness == Freshness.STALE)
+        check(empty.freshness == Freshness.UNAVAILABLE && none.freshness == Freshness.UNAVAILABLE)
+        val f = WidgetModel.of(fresh, now)
+        check(f.sessionPercent == "62%" && f.sessionReset == "Resets in 2h 1m" && f.updated.isEmpty() && f.sessionFraction == 0.62f)
+        check(f.weeklyPercent == "–" && f.weeklyFraction == null) // no weekly window: nothing invented
+        val s = WidgetModel.of(stale, now)
+        check(s.stale && s.updated == "Updated 45m ago" && s.sessionPercent == "62%")
+        val n = WidgetModel.of(none, now)
+        check(!n.available && n.sessionPercent == "–" && n.sessionReset == "No data" && n.sessionFraction == null)
+        check(resetLabel(now.plus(Duration.ofHours(76)), now) == "Resets in 3d 4h")
+        check(resetLabel(now.minusSeconds(1), now) == "Reset time unavailable")
+        runOnMainSync {
+            for ((usage, visible) in listOf(fresh to View.GONE, stale to View.VISIBLE, none to View.VISIBLE)) {
+                val frame = UsageWidget.Frame(WidgetModel.of(usage, now), null, 3f, null, now)
+                val view = render(context, "wide", Prefs.ThemeMode.LIGHT, false, frame)
+                check(view.findViewById<View>(R.id.widget_updated)!!.visibility == visible)
+            }
+        }
+    }
+
+    private fun theme(context: Context) {
+        connect(context)
+        fun themed(night: Boolean): Context {
+            val config = android.content.res.Configuration(context.resources.configuration)
+            config.uiMode = (config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                (if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+            return context.createConfigurationContext(config)
+        }
+        for (night in listOf(false, true)) {
+            check(Prefs.theme(themed(night), Prefs.ThemeMode.LIGHT) == Theme.LIGHT)
+            check(Prefs.theme(themed(night), Prefs.ThemeMode.DARK) == Theme.DARK)
+            check(Prefs.theme(themed(night), Prefs.ThemeMode.SYSTEM) == if (night) Theme.DARK else Theme.LIGHT)
+        }
+        val now = Instant.now()
+        val frame = UsageWidget.frame(context, PetEvent.Tick, now)
+        runOnMainSync {
+            val light = render(context, "wide", Prefs.ThemeMode.LIGHT, true, frame)
+            check(light.findViewById<TextView>(R.id.widget_status)!!.currentTextColor == Theme.LIGHT.text)
+            val dark = render(context, "wide", Prefs.ThemeMode.DARK, false, frame)
+            check(dark.findViewById<TextView>(R.id.widget_status)!!.currentTextColor == Theme.DARK.text)
+        }
+    }
+
+    // ---- screenshots ---------------------------------------------------------------------------
+
+    /** Leaves synthetic data in place so CI can screenshot the app. Never part of a normal install. */
+    private fun seedForScreens(context: Context) {
+        LocalData.disconnect(context)
+        connect(context)
+        val now = Instant.now()
+        QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
+        check(Prefs.of(context).edit().putString("provider", "CLAUDE").commit())
+        EnvStore.setManual(context, GeoPoint(51.5, -0.1))
+        PetHost.send(context, PetEvent.Tap, now.minusSeconds(30))
     }
 
     private fun keys() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

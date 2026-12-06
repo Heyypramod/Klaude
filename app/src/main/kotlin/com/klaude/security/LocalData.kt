@@ -2,21 +2,31 @@ package com.klaude.security
 
 import android.app.job.JobScheduler
 import android.content.Context
+import com.klaude.Prefs
+import com.klaude.env.EnvStore
+import com.klaude.music.MusicState
+import com.klaude.pet.PetHost
 import com.klaude.widget.UsageWidget
 
 internal object LocalData {
-    // Reserved for a future local refresh JobService. Demo mode never enqueues it.
+    /** The widget's periodic refresh job. */
     const val USAGE_REFRESH_JOB_ID = 0x4B4C
 
+    /** Wipes everything Klaude stored: imported usage, settings, the pet, location and weather. */
     fun disconnect(context: Context) {
         context.getSystemService(JobScheduler::class.java)?.cancel(USAGE_REFRESH_JOB_ID)
         val sample = runCatching {
-            val prefs = context.getSharedPreferences("sample_usage", Context.MODE_PRIVATE)
-            check(prefs.edit().clear().putBoolean("disconnected", true).commit())
+            check(Prefs.of(context).edit().clear().putBoolean("disconnected", true).commit())
         }
         val vault = runCatching { LocalVault(context).wipe() }
+        val local = runCatching {
+            PetHost.clear(context)
+            EnvStore.clear(context)
+            MusicState.clear(context)
+        }
         UsageWidget.showDisconnected(context)
         sample.getOrThrow()
         vault.getOrThrow()
+        local.getOrThrow()
     }
 }

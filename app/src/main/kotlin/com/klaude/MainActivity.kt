@@ -1,74 +1,114 @@
 package com.klaude
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Bundle
 import android.os.Build
-import android.content.res.Configuration
-import android.view.MotionEvent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import com.klaude.env.EnvStore
+import com.klaude.music.MusicState
+import com.klaude.pet.PetHost
 import com.klaude.security.LocalData
+import com.klaude.security.SafeLog
+import com.klaude.usage.Freshness
+import com.klaude.usage.Provider
+import com.klaude.widget.LargeWidget
+import com.klaude.widget.SquareWidget
 import com.klaude.widget.UsageWidget
-import com.klaude.widget.TimeOfDay
-import com.klaude.widget.WidgetUsage
+import com.klaude.widget.WidgetClock
+import com.klaude.widget.WidgetModel
+import com.mochi.android.MochiView
+import com.mochi.engine.PetEvent
+import com.mochi.engine.RenderPlan
+import com.mochi.env.GeoPoint
+import com.mochi.env.HeartsArt
 import java.time.Instant
 
 class MainActivity : Activity() {
     private enum class Screen { WELCOME, OVERVIEW, PREVIEW, PIN, SETTINGS }
+    private enum class Size(val label: String, val layout: Int, val heightDp: Int) {
+        WIDE("Wide", R.layout.usage_widget, 158), SQUARE("Square", R.layout.widget_square, 158), LARGE("Large", R.layout.widget_large, 318)
+    }
 
     private lateinit var body: LinearLayout
     private lateinit var footer: LinearLayout
     private var screen = Screen.WELCOME
-    private var previewPose = 0
-    private var showPreviewValues = false
-    private val internalBuild get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    private var previewSize = Size.WIDE
+    private var locationDenied = false
+    private var mochi: MochiView? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val tick = Runnable { pet(PetEvent.Tick) }
     private val inter by lazy { resources.getFont(R.font.inter) }
     private val interSemibold by lazy {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(inter, 600, false)
         else Typeface.create(inter, Typeface.BOLD)
     }
-    private val options get() = getSharedPreferences("sample_usage", MODE_PRIVATE)
+    private val options get() = Prefs.of(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         options.edit().remove("enabled").remove("start").apply()
-        com.klaude.widget.WidgetClock.updateSchedule(this, false)
         getPreferences(MODE_PRIVATE).edit().remove("started").apply()
-        val savedScreen = savedInstanceState?.getString("screen")?.let(Screen::valueOf)
-        previewPose = savedInstanceState?.getInt("previewPose") ?: 0
-        showPreviewValues = savedInstanceState?.getBoolean("showPreviewValues") ?: false
-        show(savedScreen ?: if (intent.getBooleanExtra("overview", false)) Screen.OVERVIEW else Screen.WELCOME)
+        if (widgetsPlaced()) WidgetClock.updateSchedule(this, true)
+        previewSize = savedInstanceState?.getString("previewSize")?.let(Size::valueOf) ?: Size.WIDE
+        val requested = savedInstanceState?.getString("screen") ?: intent.getStringExtra("screen")
+        val start = requested?.let { runCatching { Screen.valueOf(it) }.getOrNull() }
+            ?: if (intent.getBooleanExtra("overview", false) || hasAnyData()) Screen.OVERVIEW else Screen.WELCOME
+        show(start)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra("overview", false)) {
-            show(Screen.OVERVIEW)
-        }
+        val requested = intent.getStringExtra("screen")?.let { runCatching { Screen.valueOf(it) }.getOrNull() }
+        if (requested != null) show(requested) else if (intent.getBooleanExtra("overview", false)) show(Screen.OVERVIEW)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (screen == Screen.OVERVIEW) pet(PetEvent.Resume)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(tick)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("screen", screen.name)
-        outState.putInt("previewPose", previewPose)
-        outState.putBoolean("showPreviewValues", showPreviewValues)
+        outState.putString("previewSize", previewSize.name)
     }
+
+    private fun widgetsPlaced() = runCatching { UsageWidget.allIds(this, AppWidgetManager.getInstance(this)).isNotEmpty() }.getOrDefault(false)
+
+    private fun hasAnyData() = !Prefs.disconnected(this) &&
+        Provider.entries.any { Usage.snapshot(this, it) != null }
 
     private fun show(next: Screen) {
         screen = next
+        mochi = null
+        handler.removeCallbacks(tick)
         val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_NO
         window.decorView.systemUiVisibility = if (light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
         val page = column().apply {
@@ -121,116 +161,89 @@ class MainActivity : Activity() {
         }
         header.addView(first, LinearLayout.LayoutParams(0, -2, 1f))
         if (next == Screen.WELCOME || next == Screen.PIN) {
-            header.addView(label("KLAUDE · CLAUDE", 11, R.color.klaude_muted, true))
+            header.addView(label("CLAUDE · CODEX", 11, R.color.klaude_muted, true))
         }
         add(body, header, 0)
     }
 
+    // ---- screens -------------------------------------------------------------------------------
+
     private fun welcome() {
-        title("Check your Claude limits")
-        paragraph("Sign in on Claude�s usage page to see your session and weekly limits. Klaude cannot sync those values automatically.")
-        button(body, "Import quota file", run = ::pickQuotaFile)
+        title("Check your Claude and Codex limits")
+        paragraph("Klaude shows your real session and weekly limits on your home screen, with Mochi keeping you company. " +
+            "Export your usage with the Klaude scripts on your computer, then import the file here. Nothing is synced automatically.")
+        button(body, "Import Claude file") { pickFile(REQUEST_CLAUDE) }
+        button(body, "Import Codex file", primary = false) { pickFile(REQUEST_CODEX) }
         button(footer, "Open Claude usage", run = ::openClaudeUsage)
         button(footer, "Set up widget", primary = false) { show(Screen.PREVIEW) }
         add(footer, label(getString(R.string.app_name), 12, R.color.klaude_muted), 8)
     }
 
-    private fun openClaudeUsage() {
-        openPage("https://claude.ai/settings/usage")
-    }
-
-    private fun openPage(url: String) {
-        val page = android.net.Uri.parse(url)
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, page).addCategory(Intent.CATEGORY_BROWSABLE))
-        } catch (_: android.content.ActivityNotFoundException) {
-            paragraph("Open $url in your browser.")
-        }
-    }
-
-    private fun pickQuotaFile() {
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
-            .addCategory(Intent.CATEGORY_OPENABLE), 52)
-    }
-
-    @Deprecated("Platform activity result callback")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        val uri = data?.data ?: return
-        if (requestCode != 52 || resultCode != RESULT_OK || uri.scheme != "content") return
-        Thread {
-            val result = runCatching {
-                val input = ByteArray(8193)
-                val length = contentResolver.openInputStream(uri)!!.use { stream ->
-                    var n = 0
-                    while (n < input.size) {
-                        val count = stream.read(input, n, input.size-n)
-                        if (count < 0) break
-                        n += count
-                    }
-                    n
-                }
-                require(length in 1..8192)
-                QuotaImport.save(this, org.json.JSONObject(String(input, 0, length, Charsets.UTF_8)))
-                options.edit().remove("disconnected").apply()
-                UsageWidget.refresh(this)
-            }
-            runOnUiThread {
-                if (!isDestroyed && !isFinishing) {
-                    show(Screen.OVERVIEW)
-                    if (result.isFailure) paragraph("Choose a current quota export from the Klaude status-line script.")
-                }
-            }
-        }.start()
-    }
-
     private fun overview() {
         title("Your usage")
-        val imported = QuotaImport.read(this)
-        if (imported == null) card("Usage unavailable", "Import the quota export from your Claude Code status line.")
-        else {
-            for (window in imported.windows.values) card("${window.label} � ${window.usedPercent}%", window.resetLabel(Instant.now()))
-            paragraph("Last import: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date.from(imported.syncedAt)))
+        val view = MochiView(this).apply {
+            contentDescription = "Mochi. Tap, double-tap, stroke or long-press to interact."
+            onPetEvent = { event -> pet(event) }
         }
-        button(body, "Import quota file", run = ::pickQuotaFile)
-        button(body, "Open Claude usage", run = ::openClaudeUsage)
-        button(footer, "Choose widget appearance") { show(Screen.PREVIEW) }
-        val row = LinearLayout(this)
-        row.addView(action("Settings", false) { show(Screen.SETTINGS) },
-            LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) })
-        add(footer, row, 10)
+        mochi = view
+        val stage = surface(24).apply { setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        stage.addView(view, LinearLayout.LayoutParams(-1, dp(190)))
+        val hearts = label("", 13, R.color.klaude_muted).apply { gravity = Gravity.CENTER; tag = "hearts" }
+        add(stage, hearts, 4)
+        add(body, stage, 16)
+        actions(listOf(
+            "Pet" to { pet(PetEvent.Stroke) }, "Play" to { pet(PetEvent.Play) }, "Hug" to { pet(PetEvent.Hug) },
+        ))
+        val focusing = PetHost.focusing(this)
+        actions(listOf(
+            "Coffee" to { pet(PetEvent.Coffee) }, "Diet Coke" to { pet(PetEvent.Celebrate) },
+            (if (focusing) "End focus" else "Focus") to {
+                pet(if (focusing) PetEvent.EndFocus else PetEvent.StartFocus); show(Screen.OVERVIEW)
+            },
+        ))
+        pet(PetEvent.Resume)
+
+        val now = Instant.now()
+        val disconnected = Prefs.disconnected(this)
+        for (provider in Provider.entries) {
+            val usage = Usage.of(this, provider, now)
+            val m = WidgetModel.of(usage, now, disconnected)
+            val selected = Prefs.provider(this) == provider
+            val title = provider.label + if (selected) " · on widget" else ""
+            val lines = when {
+                disconnected || !m.available -> "No data yet. Import a ${provider.label} usage file."
+                else -> listOf(
+                    "${m.sessionLabel}: ${m.sessionPercent} · ${m.sessionReset}",
+                    "${m.weeklyLabel}: ${m.weeklyPercent} · ${m.weeklyReset}",
+                    when (usage.freshness) {
+                        Freshness.STALE -> "${m.updated}. Export again for current numbers."
+                        else -> "Up to date"
+                    },
+                ).joinToString("\n")
+            }
+            card(title, lines)
+        }
+        button(body, "Import Claude file") { pickFile(REQUEST_CLAUDE) }
+        button(body, "Import Codex file", primary = false) { pickFile(REQUEST_CODEX) }
+        button(body, "Open Claude usage", quiet = true, run = ::openClaudeUsage)
+        button(footer, "Widget appearance") { show(Screen.PREVIEW) }
+        button(footer, "Settings", primary = false) { show(Screen.SETTINGS) }
     }
 
     private fun preview() {
         title("Make it yours")
         widgetPreview()
-        val row = LinearLayout(this)
-        for ((name, pose) in listOf("Morning" to 8, "Day" to 0, "Evening" to 9, "Night" to 10)) {
-            val chip = action(name, previewPose == pose) {
-                previewPose = pose
-                show(Screen.PREVIEW)
-            }
-            row.addView(chip, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                marginEnd = if (pose == 10) 0 else dp(6)
-            })
-        }
-        add(body, row, 12)
-        if (internalBuild) {
-            switchRow("Internal preview data", "Illustrative quota values in this preview only.", showPreviewValues) {
-                showPreviewValues = it
-                show(Screen.PREVIEW)
-            }
-        }
-        option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.PREVIEW)
-        button(body, "Animation settings", quiet = true) { show(Screen.SETTINGS) }
+        chips(Size.entries.map { it.label }, Size.entries.indexOf(previewSize)) { previewSize = Size.entries[it]; show(Screen.PREVIEW) }
+        add(body, label("Theme", 14, bold = true), 18)
+        themeChips(Screen.PREVIEW)
+        option("Show environment", "A quiet sky behind Mochi: sun, moon and weather when a location is set.", "ambient", true, Screen.PREVIEW)
         button(footer, "Use this appearance") { show(Screen.PIN) }
     }
 
     private fun pin() {
         title("A quieter home screen")
         widgetPreview()
-        card("Ready for your home screen", "Klaude requests a 5 × 2 widget. Your Android launcher decides its exact size and position.")
-        card("What happens next", "Confirm placement in Android’s widget picker.")
+        card("Ready for your home screen", "Your Android launcher decides the widget's exact size and position. Tap Mochi on the widget to pet him.")
         button(footer, "Add to home screen", run = ::pinWidget)
         button(footer, "Edit appearance", primary = false) { show(Screen.PREVIEW) }
     }
@@ -238,20 +251,50 @@ class MainActivity : Activity() {
     private fun settings() {
         title("Settings")
 
-        switchRow("Use local sky", "ipapi.co estimates your area from your IP. Open-Meteo receives rounded coordinates for weather and sunlight. Offline, the sky follows your clock.", options.getBoolean("localSky", false)) { enabled ->
-            options.edit().putBoolean("localSky", enabled).putLong("zoneGeneration", System.nanoTime())
-                .remove("skyZone").remove("zoneAt").remove("zoneAttempt").apply()
-            val app = applicationContext
-            Thread {
-                if (enabled) com.klaude.widget.PetClock.update(app)
-                UsageWidget.refresh(app)
-            }.start()
+        section("Widget")
+        add(body, label("Usage shown", 14, bold = true), 12)
+        chips(Provider.entries.map { it.label }, Provider.entries.indexOf(Prefs.provider(this))) {
+            options.edit().putString("provider", Provider.entries[it].name).apply()
+            UsageWidget.refreshAsync(this)
+            show(Screen.SETTINGS)
         }
-        option("Mascot animation", "Small reactions to touch.", "animation", true, Screen.SETTINGS)
-        option("Ambient effects", "Lighting based on local time.", "ambient", true, Screen.SETTINGS)
-        option("Reduced motion", "Keep Klaude still when the widget is tapped.", "reducedMotion", false, Screen.SETTINGS)
-        option("Speaker groove", "Let your pet carry a portable speaker and dance.", "music", false, Screen.SETTINGS)
-        title("Support us")
+        add(body, label("Theme", 14, bold = true), 16)
+        themeChips(Screen.SETTINGS)
+        option("Show environment", "Sky, sun, moon and weather behind Mochi.", "ambient", true, Screen.SETTINGS)
+
+        section("Mochi")
+        val hearts = PetHost.hearts(this)
+        add(body, label("${HeartsArt.describe(hearts)}. Hearts come back when you spend time together.", 13, R.color.klaude_muted), 8)
+        option("Hearts fade slowly", "Half a heart per 12 waking hours away, paused during sleep hours. Turn off to keep hearts steady.", "decay", true, Screen.SETTINGS)
+        val start = options.getInt("sleepStart", 23); val end = options.getInt("sleepEnd", 7)
+        row("Sleep hours", "%02d:00 – %02d:00. Mochi sleeps and hearts do not fade.".format(start, end), ::pickSleepHours)
+        option("Reduced motion", "Hold still poses instead of animating.", "reducedMotion", false, Screen.SETTINGS)
+        option("Quiet mode", "Only reactions you start yourself.", "quiet", false, Screen.SETTINGS)
+        option("I'm listening to music", "Mochi puts on headphones until you turn this off.", "music", false, Screen.SETTINGS)
+        val musicOn = MusicState.enabled(this)
+        row("Music detection", if (musicOn) "On. Klaude sees only whether something is playing." else
+            "Off. Let Mochi notice when music plays, without the microphone.", ::explainMusicAccess)
+        button(body, "Clear Mochi's data", quiet = true) {
+            PetHost.clear(this); UsageWidget.refreshAsync(this); show(Screen.SETTINGS)
+        }
+
+        section("Sky location")
+        val mode = EnvStore.mode(this)
+        chips(EnvStore.Mode.entries.map { it.label }, EnvStore.Mode.entries.indexOf(mode)) { pickLocationMode(EnvStore.Mode.entries[it]) }
+        val where = EnvStore.location(this)
+        val status = when {
+            mode == EnvStore.Mode.OFF -> "No location is used. The sky follows your clock, without sun or moon positions."
+            mode == EnvStore.Mode.APPROXIMATE && !EnvStore.permissionGranted(this) ->
+                (if (locationDenied) "Location permission was denied. " else "Location permission is needed. ") +
+                    "The sky follows your clock until you allow it, or choose Manual."
+            where == null -> "Waiting for a location. Until then the sky follows your clock."
+            else -> "Using about %.1f, %.1f (rounded to ~11 km). Weather from Open-Meteo.".format(where.lat, where.lon)
+        }
+        add(body, label(status, 12, R.color.klaude_muted), 8)
+        if (mode == EnvStore.Mode.MANUAL) button(body, "Set location", primary = false, run = ::askManualLocation)
+        if (mode == EnvStore.Mode.IP) add(body, label("ipapi.co estimates your area from your IP address.", 12, R.color.klaude_muted), 6)
+
+        section("Support us")
         for ((label, url) in listOf(
             "PayPal" to "https://www.paypal.me/heyypramod",
             "Ko-fi" to "https://ko-fi.com/heypramod",
@@ -263,57 +306,224 @@ class MainActivity : Activity() {
         button(footer, "Done") { show(Screen.OVERVIEW) }
     }
 
-    private fun widgetPreview() {
-        val now = Instant.now()
-        val preview = FrameLayout(this)
-        val time = when (previewPose) {
-            8 -> TimeOfDay.MORNING
-            9 -> TimeOfDay.EVENING
-            10 -> TimeOfDay.NIGHT
-            else -> TimeOfDay.DAY
-        }
-        val usage = if (internalBuild && screen == Screen.PREVIEW && showPreviewValues) {
-            WidgetUsage.from(PreviewUsage.snapshot(now), now)
-        } else null
-        val views = UsageWidget.views(this, -1, usage,
-            ambient = options.getBoolean("ambient", true), time = time,
-            animate = options.getBoolean("animation", true) && !options.getBoolean("reducedMotion", false))
-        val rendered = views.apply(this, preview)
-        val pet = rendered.findViewById<View>(R.id.mascot)
-        var startX = 0f
-        var startY = 0f
-        var stroked = false
-        pet.contentDescription = "Pet your companion"
-        pet.setOnClickListener {
-            sendBroadcast(Intent(this, UsageWidget::class.java).setAction("com.klaude.PET"))
-            pet.announceForAccessibility("Petted")
-        }
-        pet.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = event.x; startY = event.y; stroked = false
-                    view.parent.requestDisallowInterceptTouchEvent(true)
-                }
-                MotionEvent.ACTION_MOVE -> if (!stroked && kotlin.math.hypot(event.x-startX, event.y-startY) > dp(18)) {
-                    stroked = true
-                    view.performClick()
-                    view.animate().scaleX(1.08f).scaleY(0.94f).setDuration(100).withEndAction {
-                        view.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
-                    }.start()
-                }
-                MotionEvent.ACTION_UP -> { if (!stroked) view.performClick(); view.parent.requestDisallowInterceptTouchEvent(false) }
-                MotionEvent.ACTION_CANCEL -> view.parent.requestDisallowInterceptTouchEvent(false)
-            }
-            true
-        }
-        preview.addView(rendered, FrameLayout.LayoutParams(-1, -1))
-        add(body, preview, 16, dp(148))
+    // ---- Mochi ---------------------------------------------------------------------------------
+
+    /** Sends an interaction to Mochi off the main thread, then updates the live view and the widget. */
+    private fun pet(event: PetEvent) {
+        val app = applicationContext
+        Thread {
+            val plan = runCatching { PetHost.send(app, event) }.getOrNull() ?: return@Thread
+            runOnUiThread { showPlan(plan) }
+            if (event != PetEvent.Tick && event != PetEvent.Resume) UsageWidget.refreshAsync(app)
+        }.start()
     }
+
+    private fun showPlan(plan: RenderPlan) {
+        if (isDestroyed || isFinishing) return
+        val view = mochi ?: return
+        view.plan = plan
+        (window.decorView.findViewWithTag<TextView>("hearts"))?.text = HeartsArt.describe(plan.hearts) +
+            if (plan.hearts < 1.5f) " · Mochi would love a little time with you" else ""
+        handler.removeCallbacks(tick)
+        val wait = plan.refreshAt?.let { it.toEpochMilli() - System.currentTimeMillis() } ?: 60_000L
+        handler.postDelayed(tick, wait.coerceIn(500L, 10 * 60_000L))
+    }
+
+    // ---- widget preview ------------------------------------------------------------------------
+
+    private fun widgetPreview() {
+        val holder = FrameLayout(this)
+        val width = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 48
+        val w = if (previewSize == Size.SQUARE) 158 else width.coerceAtMost(360)
+        fun render() {
+            val frame = UsageWidget.frame(this, PetEvent.Tick, Instant.now())
+            val views = UsageWidget.views(this, previewSize.layout, w, previewSize.heightDp, frame, Prefs.themeMode(this), interactive = false)
+            holder.removeAllViews()
+            val rendered = views.apply(this, holder)
+            holder.addView(rendered, FrameLayout.LayoutParams(dp(w), dp(previewSize.heightDp)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        }
+        render()
+        holder.setOnClickListener {
+            Thread { runCatching { PetHost.send(applicationContext, PetEvent.Tap) }; runOnUiThread { if (!isDestroyed) render() } }.start()
+        }
+        holder.contentDescription = "Widget preview. Tap to pet Mochi."
+        add(body, holder, 16, dp(previewSize.heightDp))
+    }
+
+    private fun themeChips(current: Screen) {
+        val modes = Prefs.ThemeMode.entries
+        chips(listOf("System", "Light", "Dark"), modes.indexOf(Prefs.themeMode(this))) {
+            options.edit().putString("theme", modes[it].name).apply()
+            UsageWidget.refreshAsync(this)
+            show(current)
+        }
+    }
+
+    private fun pinWidget() {
+        val cls = when (previewSize) { Size.SQUARE -> SquareWidget::class.java; Size.LARGE -> LargeWidget::class.java; else -> UsageWidget::class.java }
+        val manager = AppWidgetManager.getInstance(this)
+        if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(ComponentName(this, cls), null, null)) {
+            paragraph("Open your launcher’s widget picker and add Klaude.")
+        }
+    }
+
+    // ---- imports -------------------------------------------------------------------------------
+
+    private fun pickFile(request: Int) {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), request)
+    }
+
+    @Deprecated("Platform activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (requestCode !in setOf(REQUEST_CLAUDE, REQUEST_CODEX) || resultCode != RESULT_OK || uri.scheme != "content") return
+        val app = applicationContext
+        Thread {
+            val result = runCatching {
+                val input = ByteArray(8193)
+                val length = contentResolver.openInputStream(uri)!!.use { stream ->
+                    var n = 0
+                    while (n < input.size) {
+                        val count = stream.read(input, n, input.size - n)
+                        if (count < 0) break
+                        n += count
+                    }
+                    n
+                }
+                require(length in 1..8192)
+                val text = String(input, 0, length, Charsets.UTF_8)
+                input.fill(0)
+                val provider = if (requestCode == REQUEST_CODEX) Provider.CODEX else Provider.CLAUDE
+                if (provider == Provider.CODEX) CodexImport.save(app, text) else QuotaImport.save(app, org.json.JSONObject(text))
+                val edit = Prefs.of(app).edit().remove("disconnected")
+                // Show the provider just imported if the widget had nothing to show.
+                if (Usage.snapshot(app, Prefs.provider(app)) == null) edit.putString("provider", provider.name)
+                edit.commit()
+                if (widgetsPlaced()) WidgetClock.updateSchedule(app, true)
+                UsageWidget.refresh(app)
+            }
+            result.exceptionOrNull()?.let { SafeLog.warn("Import rejected", it) }
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) {
+                    show(Screen.OVERVIEW)
+                    if (result.isFailure) paragraph(if (requestCode == REQUEST_CODEX)
+                        "That file was not a current Codex export. Run tools/export_codex_usage.py and import its file."
+                        else "Choose a current quota export from the Klaude status-line script.")
+                }
+            }
+        }.start()
+    }
+
+    private fun openClaudeUsage() = openPage("https://claude.ai/settings/usage")
+
+    private fun openPage(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: android.content.ActivityNotFoundException) {
+            paragraph("Open $url in your browser.")
+        }
+    }
+
+    // ---- settings actions ----------------------------------------------------------------------
+
+    private fun pickSleepHours() {
+        val hours = (0..23).map { "%02d:00".format(it) }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Mochi goes to sleep at").setItems(hours) { _, start ->
+            AlertDialog.Builder(this).setTitle("…and wakes up at").setItems(hours) { _, end ->
+                options.edit().putInt("sleepStart", start).putInt("sleepEnd", end).apply()
+                UsageWidget.refreshAsync(this)
+                show(Screen.SETTINGS)
+            }.show()
+        }.show()
+    }
+
+    private fun explainMusicAccess() {
+        AlertDialog.Builder(this)
+            .setTitle("Music detection")
+            .setMessage("Android shares which media is playing only with apps you allow under Notification access. " +
+                "Klaude uses that access only to see whether something is playing. It does not read song titles or your " +
+                "notifications, and it never uses the microphone. You can turn it off there at any time.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Open settings") { _, _ ->
+                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            }
+            .show()
+    }
+
+    private fun pickLocationMode(mode: EnvStore.Mode) {
+        EnvStore.setMode(this, mode)
+        locationDenied = false
+        if (mode == EnvStore.Mode.MANUAL && EnvStore.manual(this) == null) { askManualLocation(); return }
+        if (mode == EnvStore.Mode.APPROXIMATE && !EnvStore.permissionGranted(this)) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_LOCATION)
+            show(Screen.SETTINGS)
+            return
+        }
+        refreshEnvironment()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_LOCATION) return
+        locationDenied = grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED
+        refreshEnvironment()
+    }
+
+    private fun refreshEnvironment() {
+        val app = applicationContext
+        show(Screen.SETTINGS)
+        Thread {
+            runCatching { EnvStore.refreshIfDue(app); UsageWidget.refresh(app) }
+            runOnUiThread { if (!isDestroyed && screen == Screen.SETTINGS) show(Screen.SETTINGS) }
+        }.start()
+    }
+
+    private fun askManualLocation() {
+        val form = column().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        fun field(hint: String) = EditText(this).apply {
+            this.hint = hint
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+        }
+        val lat = field("Latitude, e.g. 51.5")
+        val lon = field("Longitude, e.g. -0.1")
+        form.addView(lat); form.addView(lon)
+        EnvStore.manual(this)?.let { lat.setText(it.lat.toString()); lon.setText(it.lon.toString()) }
+        AlertDialog.Builder(this)
+            .setTitle("Your area")
+            .setMessage("Rounded to one decimal place (about 11 km). Used only for sunrise, sunset, the moon and weather.")
+            .setView(form)
+            .setNegativeButton("Cancel") { _, _ -> show(Screen.SETTINGS) }
+            .setPositiveButton("Save") { _, _ ->
+                val point = runCatching { GeoPoint(lat.text.toString().trim().toDouble(), lon.text.toString().trim().toDouble()) }.getOrNull()
+                if (point == null) { show(Screen.SETTINGS); paragraph("Enter a latitude between -90 and 90 and a longitude between -180 and 180.") }
+                else { EnvStore.setManual(this, point); refreshEnvironment() }
+            }
+            .show()
+    }
+
+    private fun confirmDisconnect() {
+        AlertDialog.Builder(this)
+            .setTitle("Disconnect and wipe local data?")
+            .setMessage("This clears saved usage, settings, Mochi's hearts and location, and resets your home-screen widget.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Wipe data") { _, _ ->
+                val result = runCatching { LocalData.disconnect(this) }
+                show(Screen.WELCOME)
+                if (result.isFailure) {
+                    paragraph("Some local data could not be removed. Try wiping again.")
+                    button(body, "Retry wipe", run = ::confirmDisconnect)
+                }
+            }
+            .show()
+    }
+
+    // ---- building blocks -----------------------------------------------------------------------
 
     private fun option(title: String, summary: String, key: String, default: Boolean, current: Screen) {
         switchRow(title, summary, options.getBoolean(key, default)) {
             options.edit().putBoolean(key, it).apply()
-            UsageWidget.refresh(this)
+            UsageWidget.refreshAsync(this)
             if (current == Screen.PREVIEW) show(current)
         }
     }
@@ -335,29 +545,36 @@ class MainActivity : Activity() {
         add(body, row, 16)
     }
 
-    private fun confirmDisconnect() {
-        AlertDialog.Builder(this)
-            .setTitle("Disconnect and wipe local data?")
-            .setMessage("This clears saved usage and resets your home-screen widget.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Wipe data") { _, _ ->
-                val result = runCatching { LocalData.disconnect(this) }
-                showPreviewValues = false
-                show(Screen.WELCOME)
-                if (result.isFailure) {
-                    paragraph("Some local data could not be removed. Try wiping again.")
-                    button(body, "Retry wipe", run = ::confirmDisconnect)
-                }
-            }
-            .show()
+    /** A tappable settings row with a title and a summary. */
+    private fun row(title: String, summary: String, run: () -> Unit) {
+        val copy = column().apply {
+            minimumHeight = dp(48)
+            isFocusable = true
+            setOnClickListener { run() }
+        }
+        add(copy, label(title, 14, bold = true), 0)
+        add(copy, label(summary, 12, R.color.klaude_muted), 5)
+        add(body, copy, 16)
     }
 
-    private fun pinWidget() {
-        val provider = ComponentName(this, UsageWidget::class.java)
-        val manager = AppWidgetManager.getInstance(this)
-        if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
-            paragraph("Open your launcher’s widget picker and add Klaude.")
+    private fun section(name: String) = add(body, label(name.uppercase(), 12, R.color.klaude_muted, true), 28)
+
+    private fun chips(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+        val row = LinearLayout(this)
+        labels.forEachIndexed { i, name ->
+            row.addView(action(name, i == selected) { onPick(i) }.apply { textSize = 13f },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = if (i == labels.lastIndex) 0 else dp(6) })
         }
+        add(body, row, 10)
+    }
+
+    private fun actions(items: List<Pair<String, () -> Unit>>) {
+        val row = LinearLayout(this)
+        items.forEachIndexed { i, (name, run) ->
+            row.addView(action(name, false, run = run).apply { textSize = 13f },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = if (i == items.lastIndex) 0 else dp(6) })
+        }
+        add(body, row, 10)
     }
 
     private fun title(value: String) = add(body, label(value, 30, bold = true), 18)
@@ -420,4 +637,10 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private companion object {
+        const val REQUEST_CLAUDE = 52
+        const val REQUEST_CODEX = 53
+        const val REQUEST_LOCATION = 61
+    }
 }

@@ -6,12 +6,28 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import com.klaude.env.EnvStore
 import com.klaude.security.LocalData
+import com.klaude.security.SafeLog
 
+/**
+ * A 15-minute inexact job while a widget is placed: refreshes the reset countdowns, Mochi's
+ * baseline (time of day, sleep, hearts) and, when a location is set, the hourly weather.
+ */
 class WidgetClock : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        UsageWidget.refresh(this)
-        return false
+        val app = applicationContext
+        Thread {
+            try {
+                EnvStore.refreshIfDue(app)
+                UsageWidget.refresh(app)
+            } catch (e: Exception) {
+                SafeLog.warn("Scheduled refresh failed", e)
+            } finally {
+                jobFinished(params, false)
+            }
+        }.start()
+        return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean = false
@@ -24,7 +40,7 @@ class WidgetClock : JobService() {
                 scheduler.cancel(id)
             } else if (scheduler.getPendingJob(id) == null) {
                 scheduler.schedule(JobInfo.Builder(id, ComponentName(context, WidgetClock::class.java))
-                    .setPeriodic(15 * 60 * 1000L).build())
+                    .setPeriodic(15 * 60 * 1000L).setPersisted(false).build())
             }
         }
     }

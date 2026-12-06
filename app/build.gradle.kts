@@ -9,11 +9,15 @@ android {
         applicationId = "com.klaude"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-rc1"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "com.klaude.security.VaultTestRunner"
     }
     sourceSets["main"].java.srcDir("../core/src/main/kotlin")
+    // Mochi (character, behaviour, environment) is vendored from its own repository; see tools/sync_mochi.sh.
+    sourceSets["main"].java.srcDir("../mochi/core/src/main/kotlin")
+    sourceSets["main"].java.srcDir("../mochi/android/src/main/kotlin")
+    sourceSets["main"].resources.srcDir("../mochi/assets/mochi/source")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

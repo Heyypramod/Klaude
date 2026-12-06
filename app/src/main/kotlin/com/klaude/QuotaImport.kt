@@ -22,7 +22,7 @@ internal object QuotaImport {
             if (!reset.isAfter(now)) return@mapNotNull null
             val duration = if (period == QuotaPeriod.SESSION) 18000L else 604800L
             require(reset <= captured.plusSeconds(duration + 300))
-            period to QuotaWindow(if (period == QuotaPeriod.SESSION) "5h" else "7d", percent.roundToInt(), reset)
+            period to QuotaWindow(if (period == QuotaPeriod.SESSION) WindowLabels.SESSION else WindowLabels.WEEKLY, percent.roundToInt(), reset)
         }.toMap()
         return UsageSnapshot(windows, captured)
     }

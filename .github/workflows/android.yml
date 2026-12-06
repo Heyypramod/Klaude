@@ -12,7 +12,7 @@ permissions:
 jobs:
   assemble:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -33,7 +33,8 @@ jobs:
         run: |
           for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
             permissions="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk")"
-            if grep '^uses-permission' <<< "$permissions" | grep -Fv "name='android.permission.INTERNET'"; then
+            # Network, plus coarse location that is requested only when the user picks "Approximate".
+            if grep '^uses-permission' <<< "$permissions" | grep -Fv "name='android.permission.INTERNET'" | grep -Fv "name='android.permission.ACCESS_COARSE_LOCATION'"; then
               echo "Unexpected permission: $apk"
               exit 1
             fi
@@ -42,6 +43,8 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > release-badging.txt
           if grep -Fxq application-debuggable release-badging.txt; then exit 1; fi
+      - name: Install ImageMagick for screenshot sheets
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -54,11 +57,21 @@ jobs:
           target: google_apis
           disable-animations: true
           script: bash .github/run-vault-tests.sh
-      - name: Upload screenshots
+      - name: Upload screenshots, recording and report
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: klaude-screenshots
-          path: captures/*.png
+          path: |
+            captures/*.png
+            captures/*.mp4
+            captures/*.txt
+          if-no-files-found: error
+      - name: Upload debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: klaude-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
