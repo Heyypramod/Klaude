@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
-import com.klaude.CodexImport
 import com.klaude.Prefs
 import com.klaude.QuotaImport
 import com.klaude.R
@@ -76,7 +75,6 @@ class VaultTestRunner : Instrumentation() {
             "captureWidgetSizes" to { captureWidgets(context) },
             "widgetBoundaryAndPermissions" to { boundary(context) },
             "happinessPersistsAcrossRestart" to { happiness(context) },
-            "codexImportValidatesAndNormalises" to { codex(context, vault) },
             "credentialsNeverReachWidgetOrLogs" to { credentials(context, vault) },
             "providerFreshnessStates" to { freshness(context) },
             "themeComesFromSettingNotClock" to { theme(context) },
@@ -139,7 +137,8 @@ class VaultTestRunner : Instrumentation() {
         connect(context)
         vault.write(LocalVault.Entry.CREDENTIAL, "synthetic credential".encodeToByteArray())
         vault.write(LocalVault.Entry.USAGE, "synthetic usage snapshot".encodeToByteArray())
-        vault.write(LocalVault.Entry.CODEX, "synthetic codex snapshot".encodeToByteArray())
+        // A file left behind by the removed Codex feature still goes with everything else.
+        File(context.noBackupFilesDir, "vault/codex").writeBytes(byteArrayOf(1, 2, 3))
         check(Prefs.of(context).edit().putLong("start", 1).putString("theme", "DARK").commit())
         PetHost.send(context, PetEvent.Hug)
         EnvStore.setManual(context, GeoPoint(51.5, -0.1))
@@ -221,7 +220,7 @@ class VaultTestRunner : Instrumentation() {
                 context.getSharedPreferences("klaude_env", Context.MODE_PRIVATE).edit()
                     .putLong("weatherAt", now.toEpochMilli()).putInt("weatherCode", 63).putFloat("wind", 12f).commit()
             },
-            "nodata" to { check(Prefs.of(context).edit().putString("provider", "CODEX").commit()) },
+            "nodata" to { LocalVault(context).delete(LocalVault.Entry.USAGE) },
         )
         PetHost.clear(context)
         for ((state, setup) in states) {
@@ -347,38 +346,6 @@ class VaultTestRunner : Instrumentation() {
         check(!Prefs.of(context).getBoolean("decay", true))
     }
 
-    // ---- providers -----------------------------------------------------------------------------
-
-    private fun codex(context: Context, vault: LocalVault) {
-        connect(context)
-        val now = Instant.now()
-        val file = """{"captured_at": ${now.epochSecond - 60}, "access_token": "sk-ant-synthetic-secret-0123456789",
-            "rate_limits": {"primary": {"used_percent": 41.5, "window_minutes": 300, "resets_in_seconds": 7200},
-            "secondary": {"used_percent": 12, "window_minutes": 10080, "resets_at": ${now.epochSecond + 400000}}}}"""
-        CodexImport.save(context, file)
-        val snapshot = checkNotNull(CodexImport.read(context))
-        check(snapshot.windows[QuotaPeriod.SESSION] == QuotaWindow("5-hour session", 42, Instant.ofEpochSecond(now.epochSecond - 60 + 7200)))
-        check(snapshot.windows[QuotaPeriod.WEEKLY]?.usedPercent == 12 && snapshot.windows[QuotaPeriod.WEEKLY]?.label == "Weekly")
-        val stored = vault.read(LocalVault.Entry.CODEX) as LocalVault.Read.Found
-        val text = stored.bytes.decodeToString(); stored.bytes.fill(0)
-        check("sk-ant" !in text && "access_token" !in text) { "Unrelated fields were stored" }
-        check(!File(context.noBackupFilesDir, "vault/codex").readBytes().decodeToString().contains("used_percent"))
-        val rejected = listOf(
-            "{}",
-            "not json",
-            """{"captured_at": ${now.epochSecond + 3600}, "rate_limits": {"primary": {"used_percent": 5, "window_minutes": 300, "resets_in_seconds": 60}}}""",
-            """{"captured_at": ${now.epochSecond}, "rate_limits": {"primary": {"used_percent": 150, "window_minutes": 300, "resets_in_seconds": 60}}}""",
-            """{"captured_at": ${now.epochSecond - 90000}, "rate_limits": {"primary": {"used_percent": 5, "window_minutes": 300, "resets_in_seconds": 60}}}""",
-            """{"captured_at": ${now.epochSecond}, "rate_limits": {"primary": {"used_percent": 5, "window_minutes": 300, "resets_in_seconds": 999999}}}""",
-        )
-        for (bad in rejected) check(runCatching { CodexImport.save(context, bad) }.isFailure) { "Accepted: $bad" }
-        // The rejected files did not replace the good import.
-        check(CodexImport.read(context)?.windows?.size == 2)
-        check(Prefs.of(context).edit().putString("provider", "CODEX").commit())
-        val frame = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
-        check(frame.model.status == "Codex Usage" && frame.model.sessionPercent == "42%" && frame.model.weeklyPercent == "12%")
-    }
-
     private fun credentials(context: Context, vault: LocalVault) {
         connect(context)
         val secrets = listOf(
@@ -480,8 +447,8 @@ class VaultTestRunner : Instrumentation() {
         val window = QuotaWindow("5-hour session", 62, now.plus(Duration.ofMinutes(121)))
         val fresh = ProviderUsage.of(Provider.CLAUDE, UsageSnapshot(mapOf(QuotaPeriod.SESSION to window), now.minusSeconds(300)), now)
         val stale = ProviderUsage.of(Provider.CLAUDE, UsageSnapshot(mapOf(QuotaPeriod.SESSION to window), now.minus(Duration.ofMinutes(45))), now)
-        val empty = ProviderUsage.of(Provider.CODEX, UsageSnapshot(emptyMap(), now), now)
-        val none = ProviderUsage.of(Provider.CODEX, null, now)
+        val empty = ProviderUsage.of(Provider.CLAUDE, UsageSnapshot(emptyMap(), now), now)
+        val none = ProviderUsage.of(Provider.CLAUDE, null, now)
         check(fresh.freshness == Freshness.FRESH && stale.freshness == Freshness.STALE)
         check(empty.freshness == Freshness.UNAVAILABLE && none.freshness == Freshness.UNAVAILABLE)
         val f = WidgetModel.of(fresh, now)

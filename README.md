@@ -1,8 +1,8 @@
 # Klaude
 
-An Android home-screen widget for your real **Claude** and **Codex** usage limits, with **Clawd**, ClawdMoji's pixel-art crab, living in a little picture tile whose sky follows your whole day, from sunrise to night. Beside him, the 5-hour and weekly limits sit in iOS-style rows whose colour bars fill as you use them.
+An Android home-screen widget for your real **Claude** usage limits, with **Clawd**, ClawdMoji's pixel-art crab, living in a little picture tile whose sky follows your whole day, from sunrise to night. Beside him, the 5-hour and weekly limits sit in iOS-style rows whose colour bars fill as you use them.
 
-- **Header:** the provider (Claude or Codex) and Clawd's three hearts.
+- **Header:** "Claude Usage" and Clawd's three hearts.
 - **Session:** a large session percentage, with the window's real name and reset countdown. Claude's short window is its **5-hour session**, never called "daily".
 - **Live Claude usage:** sign in to Claude in the app and the numbers refresh by themselves: every 15 minutes in the background and every minute while Klaude is open, straight from Anthropic with no server in between. Per-model weekly limits (such as Fable) and Claude service incidents are shown too.
 - **Clawd follows your work:** while your session usage is not changing, Clawd sleeps. When it rises, Clawd wakes and roams the platform. Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Clawd rests or during your sleep hours.
@@ -19,7 +19,7 @@ Tap Clawd on the widget to pet him. In the app he is animated and responds to ta
 
 | | **Klaude** | **Klaude Lite** |
 |---|---|---|
-| Live Claude sign-in, widgets, Clawd, hearts, sky, Codex import | ✓ | ✓ |
+| Live Claude sign-in, widgets, Clawd, hearts, sky, file import | ✓ | ✓ |
 | Automatic music detection (Clawd breaks out the maracas when music plays) | ✓, needs notification access | — (use the "I'm listening to music" switch) |
 | Package | `com.klaude` | `com.klaude.lite` (can be installed next to Klaude) |
 | Google Play Protect | May block a sideloaded install, because the app can ask for notification access | Not expected to be blocked for that reason |
@@ -37,12 +37,10 @@ The sign-in is kept only in the Android Keystore-encrypted vault, is sent only t
 
 These endpoints are not a public API. Anthropic can change them, and Klaude would then show your last real numbers marked stale until it is updated. Using them is at your own discretion under Anthropic's terms.
 
-### Codex, or Claude without signing in: import a file
+### Claude without signing in: import a file
 
-- **Claude:** set Claude Code's status line to `python /path/to/tools/export_usage.py /path/to/klaude-usage.json` ([status line docs](https://code.claude.com/docs/en/statusline)). If you already have a status line, add the exporter to it.
-- **Codex:** after a Codex CLI session, run `python3 tools/export_codex_usage.py ~/klaude-codex.json`. The script reads the newest rate-limit snapshot from `~/.codex/sessions` and writes only quota fields.
-
-Copy the file to your phone privately, then use **Import Claude file** or **Import Codex file** in Klaude. The files contain only percentages, window lengths, reset times and capture time. Numbers older than 30 minutes are shown as stale; expired windows disappear.
+Set Claude Code's status line to `python /path/to/tools/export_usage.py /path/to/klaude-usage.json` ([status line docs](https://code.claude.com/docs/en/statusline)). If you already have a status line, add the exporter to it.
+Copy the file to your phone privately, then use **Import Claude file** in Klaude. The files contain only percentages, window lengths, reset times and capture time. Numbers older than 30 minutes are shown as stale; expired windows disappear.
 
 ## Docs
 
@@ -58,6 +56,8 @@ Copy the file to your phone privately, then use **Import Claude file** or **Impo
 ## Credits
 
 The live-usage sign-in and the endpoint parsing are adapted from [clawd-usage-android](https://github.com/david-x3d/clawd-usage-android) (MIT, © 2026 Venger Sergey and David). Its licence is shipped in `app/src/main/assets/licenses/clawd-usage-MIT.txt`. Klaude's design and widgets are its own.
+
+All text in the app and widgets is set in [Inter](https://github.com/rsms/inter) (SIL Open Font License 1.1, © 2016 The Inter Project Authors), shipped in `app/src/main/assets/licenses/Inter-OFL.txt`. Apple's SF Pro is not used: its licence forbids embedding it in an app or using it outside Apple platforms.
 
 Clawd's pixel art and animations come from [ClawdMoji](https://github.com/afspies/ClawdMoji) (MIT, © 2026 afspies and contributors: victor-bajanov, Nitjsefnie, aelliott-sol, martina-sol). `tools/clawd/make_sprites.py` turns a ClawdMoji checkout into the app's sprite strips; the everyday poses (idle, walk, sleep, hop, look, happy, wave) are drawn from ClawdMoji's grid and helpers. Its licence is shipped in `app/src/main/assets/licenses/clawdmoji-MIT.txt`.
 

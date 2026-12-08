@@ -1,10 +1,9 @@
 # Architecture
 
 ```
-tools/export_usage.py (Claude Code status line) ─┐
-tools/export_codex_usage.py (Codex CLI logs) ────┤  file → Import in app
+tools/export_usage.py (Claude Code status line) ─┐  file → Import in app
                                                  ▼
-QuotaImport / CodexImport ──► LocalVault (Keystore AES-GCM) ──► Usage.current() ──► ProviderUsage (fresh / stale / unavailable)
+QuotaImport ───────────────► LocalVault (Keystore AES-GCM) ──► Usage.current() ──► ProviderUsage (fresh / stale / unavailable)
                                                                                         │
 MusicListener (media sessions) ─► MusicState ─┐                                         │
 EnvStore (location mode, Open-Meteo) ─────────┼─► PetHost ─► PetEngine.reduce ─► PetStore + RenderPlan

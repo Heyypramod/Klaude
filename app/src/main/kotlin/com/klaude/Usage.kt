@@ -6,15 +6,15 @@ import com.klaude.usage.ProviderUsage
 import com.klaude.usage.UsageSnapshot
 import java.time.Instant
 
-/** The selected provider's real, imported usage, with its freshness. */
+/** Claude's real usage, with its freshness. */
 internal object Usage {
+    @Suppress("UNUSED_PARAMETER")
     fun snapshot(context: Context, provider: Provider, now: Instant = Instant.now()): UsageSnapshot? = when (provider) {
         Provider.CLAUDE -> QuotaImport.read(context)
-        Provider.CODEX -> CodexImport.read(context, now)
     }
 
     fun of(context: Context, provider: Provider, now: Instant = Instant.now()): ProviderUsage =
         ProviderUsage.of(provider, snapshot(context, provider, now), now)
 
-    fun current(context: Context, now: Instant = Instant.now()): ProviderUsage = of(context, Prefs.provider(context), now)
+    fun current(context: Context, now: Instant = Instant.now()): ProviderUsage = of(context, Provider.CLAUDE, now)
 }

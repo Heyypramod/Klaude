@@ -3,7 +3,6 @@ package com.klaude
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
-import com.klaude.usage.Provider
 import com.mochi.env.Theme
 
 /**
@@ -16,9 +15,6 @@ internal object Prefs {
     enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
     fun of(context: Context): SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-
-    fun provider(context: Context): Provider =
-        runCatching { Provider.valueOf(of(context).getString("provider", null) ?: "CLAUDE") }.getOrDefault(Provider.CLAUDE)
 
     fun themeMode(context: Context): ThemeMode =
         runCatching { ThemeMode.valueOf(of(context).getString("theme", null) ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM)

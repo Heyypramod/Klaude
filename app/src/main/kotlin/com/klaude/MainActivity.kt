@@ -81,7 +81,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        options.edit().remove("enabled").remove("start").apply()
+        options.edit().remove("enabled").remove("start").remove("provider").apply()
+        // Codex support was removed: its encrypted usage file from an older build has no reader now.
+        java.io.File(noBackupFilesDir, "vault/codex").delete()
         getPreferences(MODE_PRIVATE).edit().remove("started").apply()
         WidgetClock.sync(this, widgetsPlaced())
         previewSize = savedInstanceState?.getString("previewSize")?.let(Size::valueOf) ?: Size.WIDE
@@ -196,7 +198,7 @@ class MainActivity : Activity() {
         }
         header.addView(first, LinearLayout.LayoutParams(0, -2, 1f))
         if (next == Screen.WELCOME || next == Screen.PIN) {
-            header.addView(label("CLAUDE · CODEX", 11, R.color.klaude_muted, true))
+            header.addView(label("CLAUDE", 11, R.color.klaude_muted, true))
         }
         add(body, header, 0)
     }
@@ -204,13 +206,11 @@ class MainActivity : Activity() {
     // ---- screens -------------------------------------------------------------------------------
 
     private fun welcome() {
-        title("Check your Claude and Codex limits")
+        title("Check your Claude limits")
         paragraph("Klaude shows your real session and weekly limits on your home screen, with Clawd keeping you company. " +
             "Sign in to Claude and the numbers stay up to date by themselves, straight from Anthropic with no server in between.")
         button(body, "Sign in with Claude", run = ::signIn)
         button(body, "Use an OAuth token", primary = false, run = ::askToken)
-        paragraph("Codex has no sign-in: export its usage with the Klaude script on your computer and import the file.")
-        button(body, "Import Codex file", primary = false) { pickFile(REQUEST_CODEX) }
         button(body, "Import Claude file instead", quiet = true) { pickFile(REQUEST_CLAUDE) }
         button(footer, "Open Claude usage", run = ::openClaudeUsage)
         button(footer, "Set up widget", primary = false) { show(Screen.PREVIEW) }
@@ -241,17 +241,15 @@ class MainActivity : Activity() {
         for (provider in Provider.entries) {
             val usage = Usage.of(this, provider, now)
             val m = WidgetModel.of(usage, now, disconnected)
-            val selected = Prefs.provider(this) == provider
             val isLive = live && provider == Provider.CLAUDE
             val plan = if (isLive) ClaudeAccount.plan(this) else null
             val title = provider.label + (plan?.let { " $it" } ?: "")
-            val badges = listOfNotNull(if (isLive) "LIVE" else null, if (selected) "ON WIDGET" else null)
+            val badges = listOfNotNull(if (isLive) "LIVE" else null)
             val outcome = if (isLive) ClaudeSync.lastOutcome(this) else null
             val lines = when {
                 disconnected || !m.available -> when {
                     isLive -> outcome?.message ?: "Fetching your usage…"
-                    provider == Provider.CLAUDE -> "Not signed in. Sign in to Claude, or import a usage file."
-                    else -> "No data yet. Import a Codex usage file."
+                    else -> "Not signed in. Sign in to Claude, or import a usage file."
                 }
                 else -> (usage.snapshot!!.scoped.map { "${it.label}: ${it.usedPercent}% · " +
                     com.klaude.widget.resetLabel(it.resetsAt, now).replace("Reset time unavailable", "No current window") } + listOf(
@@ -273,7 +271,6 @@ class MainActivity : Activity() {
         }
         if (live) button(body, "Refresh now") { syncLive(force = true) }
         else button(body, "Sign in with Claude", run = ::signIn)
-        button(body, "Import Codex file", primary = false) { pickFile(REQUEST_CODEX) }
         if (!live) button(body, "Import Claude file", quiet = true) { pickFile(REQUEST_CLAUDE) }
         button(body, "Open Claude usage", quiet = true, run = ::openClaudeUsage)
         button(footer, "Widget appearance") { show(Screen.PREVIEW) }
@@ -321,13 +318,7 @@ class MainActivity : Activity() {
             12, R.color.klaude_muted), 8)
 
         section("Widget")
-        add(body, label("Usage shown", 14, bold = true), 12)
-        chips(Provider.entries.map { it.label }, Provider.entries.indexOf(Prefs.provider(this))) {
-            options.edit().putString("provider", Provider.entries[it].name).apply()
-            UsageWidget.refreshAsync(this)
-            show(Screen.SETTINGS)
-        }
-        add(body, label("Theme", 14, bold = true), 16)
+        add(body, label("Theme", 14, bold = true), 12)
         themeChips(Screen.SETTINGS)
         option("Show environment", "Adds your weather and real sun and moon positions to Clawd's sky.", "ambient", true, Screen.SETTINGS)
 
@@ -548,7 +539,7 @@ class MainActivity : Activity() {
             return
         }
         val uri = data?.data ?: return
-        if (requestCode !in setOf(REQUEST_CLAUDE, REQUEST_CODEX) || resultCode != RESULT_OK || uri.scheme != "content") return
+        if (requestCode != REQUEST_CLAUDE || resultCode != RESULT_OK || uri.scheme != "content") return
         val app = applicationContext
         Thread {
             val result = runCatching {
@@ -565,12 +556,8 @@ class MainActivity : Activity() {
                 require(length in 1..8192)
                 val text = String(input, 0, length, Charsets.UTF_8)
                 input.fill(0)
-                val provider = if (requestCode == REQUEST_CODEX) Provider.CODEX else Provider.CLAUDE
-                if (provider == Provider.CODEX) CodexImport.save(app, text) else QuotaImport.save(app, org.json.JSONObject(text))
-                val edit = Prefs.of(app).edit().remove("disconnected")
-                // Show the provider just imported if the widget had nothing to show.
-                if (Usage.snapshot(app, Prefs.provider(app)) == null) edit.putString("provider", provider.name)
-                edit.commit()
+                QuotaImport.save(app, org.json.JSONObject(text))
+                Prefs.of(app).edit().remove("disconnected").commit()
                 if (widgetsPlaced()) WidgetClock.updateSchedule(app, true)
                 UsageWidget.refresh(app)
             }
@@ -578,9 +565,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (!isDestroyed && !isFinishing) {
                     show(Screen.OVERVIEW)
-                    if (result.isFailure) paragraph(if (requestCode == REQUEST_CODEX)
-                        "That file was not a current Codex export. Run tools/export_codex_usage.py and import its file."
-                        else "Choose a current quota export from the Klaude status-line script.")
+                    if (result.isFailure) paragraph("Choose a current quota export from the Klaude status-line script.")
                 }
             }
         }.start()
@@ -950,7 +935,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_CLAUDE = 52
-        const val REQUEST_CODEX = 53
         const val REQUEST_LOCATION = 61
         const val REQUEST_SIGN_IN = 55
         const val LIVE_EVERY_MS = 60_000L

@@ -10,10 +10,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.klaude.Prefs
 import com.klaude.QuotaImport
-import com.klaude.Usage
 import com.klaude.security.SafeLog
 import com.klaude.usage.ClaudeLive
-import com.klaude.usage.Provider
 import com.klaude.usage.ServiceStatus
 import com.klaude.usage.UsageSnapshot
 import com.klaude.widget.UsageWidget
@@ -78,9 +76,7 @@ internal object ClaudeSync {
         }
         if (snapshot != null) {
             QuotaImport.saveLive(app, snapshot)
-            val edit = prefs.edit().remove("disconnected").remove("syncError")
-            if (Usage.snapshot(app, Prefs.provider(app)) == null) edit.putString("provider", Provider.CLAUDE.name)
-            edit.commit()
+            prefs.edit().remove("disconnected").remove("syncError").commit()
         } else prefs.edit().putString("syncError", outcome.name).apply()
         runCatching { refreshStatus(app) }
         runCatching { UsageWidget.refresh(app) }
@@ -120,7 +116,7 @@ internal object ClaudeSync {
         ClaudeAccount.save(app, ClaudeAccount.Credential(credential.mode, secret, org))
         QuotaImport.saveLive(app, snapshot)
         Prefs.of(app).edit().remove("disconnected").remove("syncError").putLong("syncTry", System.currentTimeMillis())
-            .putString("provider", Provider.CLAUDE.name).commit()
+            .commit()
         runCatching { refreshStatus(app) }
         runCatching { UsageWidget.refresh(app) }
         outcome
