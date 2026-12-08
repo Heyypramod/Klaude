@@ -189,11 +189,20 @@ open class UsageWidget : AppWidgetProvider() {
             val text = if (square) intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent) else TEXT
             val meta = if (square) intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.session_label, R.id.weekly_label) else META
             setImageViewBitmap(R.id.stage, stage)
+            // The tile's corners are concentric with the widget's: its radius is the widget's corner radius
+            // minus the padding between them, so the two curves stay parallel.
+            val inner = tileRadius(context, layout)
+            if (Build.VERSION.SDK_INT >= 31) for (id in CORNERS) {
+                setViewLayoutWidth(id, inner, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                setViewLayoutHeight(id, inner, android.util.TypedValue.COMPLEX_UNIT_DIP)
+            }
+            val corners = themes.map { t -> corners(inner, density, ClawdStage.palette(t).card) }
             if (dual && Build.VERSION.SDK_INT >= 31) {
                 fun icon(b: Bitmap?) = b?.let { Icon.createWithBitmap(it) }
                 setIcon(R.id.hearts, "setImageIcon", icon(hearts[0]), icon(hearts[1]))
                 setIcon(R.id.session_meter, "setImageIcon", icon(sessionBar[0]), icon(sessionBar[1]))
                 setIcon(R.id.weekly_meter, "setImageIcon", icon(weeklyBar[0]), icon(weeklyBar[1]))
+                for ((k, id) in CORNERS.withIndex()) setIcon(id, "setImageIcon", icon(corners[0][k]), icon(corners[1][k]))
                 for (id in text) setColorInt(id, "setTextColor", GlassArt.LIGHT.label, GlassArt.DARK.label)
                 for (id in meta) setColorInt(id, "setTextColor", GlassArt.LIGHT.secondary, GlassArt.DARK.secondary)
                 setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background)
@@ -202,7 +211,7 @@ open class UsageWidget : AppWidgetProvider() {
                 setImageViewBitmap(R.id.hearts, hearts[0])
                 setImageViewBitmap(R.id.session_meter, sessionBar[0])
                 setImageViewBitmap(R.id.weekly_meter, weeklyBar[0])
-                setImageViewResource(R.id.tile_mask, if (t == Theme.DARK) R.drawable.tile_mask_dark else R.drawable.tile_mask_light)
+                for ((k, id) in CORNERS.withIndex()) setImageViewBitmap(id, corners[0][k])
                 val p = ClawdStage.palette(t)
                 for (id in text) setTextColor(id, p.label)
                 for (id in meta) setTextColor(id, p.secondary)
@@ -217,6 +226,34 @@ open class UsageWidget : AppWidgetProvider() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 setOnClickPendingIntent(R.id.stage, PendingIntent.getBroadcast(context, 1,
                     Intent(context, UsageWidget::class.java).setAction(PET), PendingIntent.FLAG_IMMUTABLE))
+            }
+        }
+
+        private val CORNERS = intArrayOf(R.id.corner_tl, R.id.corner_tr, R.id.corner_bl, R.id.corner_br)
+
+        /** The tile's corner radius in dp: the widget's corner radius less the layout's padding. */
+        private fun tileRadius(context: Context, layout: Int): Float {
+            val pad = when (layout) { R.layout.widget_square -> 10f; R.layout.widget_large -> 14f; else -> 12f }
+            // Before Android 12 the layouts fix the corner pieces' size for the 22 dp background radius.
+            if (Build.VERSION.SDK_INT < 31) return 22f - pad
+            val outer = context.resources.getDimension(android.R.dimen.system_app_widget_background_radius) /
+                context.resources.displayMetrics.density
+            return (outer - pad).coerceAtLeast(6f)
+        }
+
+        /** Four corner pieces in the card colour, each cut by a quarter circle of radius [rDp]. */
+        private fun corners(rDp: Float, density: Float, card: Int): List<Bitmap> {
+            val px = (rDp * density).toInt().coerceAtLeast(1)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = card }
+            return listOf(0f to 0f, 1f to 0f, 0f to 1f, 1f to 1f).map { (cx, cy) ->
+                Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also {
+                    val p = px.toFloat()
+                    val outside = android.graphics.Path().apply { addRect(0f, 0f, p, p, android.graphics.Path.Direction.CW) }
+                    // The circle's centre sits at the corner piece's inner corner.
+                    val circle = android.graphics.Path().apply { addCircle((1 - cx) * p, (1 - cy) * p, p, android.graphics.Path.Direction.CW) }
+                    outside.op(circle, android.graphics.Path.Op.DIFFERENCE)
+                    Canvas(it).drawPath(outside, paint)
+                }
             }
         }
 

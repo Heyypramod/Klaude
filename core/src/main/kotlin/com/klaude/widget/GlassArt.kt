@@ -20,6 +20,8 @@ object GlassArt {
         val label: Int, val secondary: Int, val accent: Int,
         val session: Int, val weekly: Int, val warn: Int,
         val track0: Int, val track1: Int, val heartEmpty: Int,
+        /** The widget card's colour, which the picture tile's corners are cut from. */
+        val card: Int,
     )
 
     val LIGHT = Palette(
@@ -27,6 +29,7 @@ object GlassArt {
         label = 0xFF1C1C1E.toInt(), secondary = 0xFF6E6E73.toInt(), accent = 0xFFB85535.toInt(),
         session = 0xFFD97757.toInt(), weekly = 0xFF8E44EC.toInt(), warn = 0xFFE5392B.toInt(),
         track0 = 0xFFE3DDD8.toInt(), track1 = 0xFFF1EDEA.toInt(), heartEmpty = 0xFFE8DEDA.toInt(),
+        card = 0xFFFFFFFF.toInt(),
     )
 
     val DARK = Palette(
@@ -34,6 +37,7 @@ object GlassArt {
         label = 0xFFFFFFFF.toInt(), secondary = 0xFF98989F.toInt(), accent = 0xFFF0906C.toInt(),
         session = 0xFFE8875F.toInt(), weekly = 0xFFA45CFF.toInt(), warn = 0xFFFF5A4E.toInt(),
         track0 = 0xFF2C2C2E.toInt(), track1 = 0xFF3A3A3C.toInt(), heartEmpty = 0x66FFFFFF,
+        card = 0xFF1C1C1E.toInt(),
     )
 
     /**

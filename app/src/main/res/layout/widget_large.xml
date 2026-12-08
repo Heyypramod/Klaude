@@ -7,8 +7,14 @@
         <FrameLayout android:id="@+id/tile" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <ImageView android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:scaleType="centerCrop" />
-            <ImageView android:id="@+id/tile_mask" android:layout_width="match_parent" android:layout_height="match_parent"
-                android:scaleType="fitXY" android:src="@drawable/tile_mask_system" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/corner_tl" android:layout_width="8dp" android:layout_height="8dp"
+                android:layout_gravity="top|start" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/corner_tr" android:layout_width="8dp" android:layout_height="8dp"
+                android:layout_gravity="top|end" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/corner_bl" android:layout_width="8dp" android:layout_height="8dp"
+                android:layout_gravity="bottom|start" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/corner_br" android:layout_width="8dp" android:layout_height="8dp"
+                android:layout_gravity="bottom|end" android:scaleType="fitXY" android:importantForAccessibility="no" />
             <ImageView android:id="@+id/hearts" android:layout_width="58dp" android:layout_height="18dp"
                 android:layout_gravity="top|start" android:layout_marginStart="9dp" android:layout_marginTop="8dp"
                 android:scaleType="fitStart" />
