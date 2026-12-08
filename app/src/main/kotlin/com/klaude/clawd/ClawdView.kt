@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.content.res.Configuration
+import com.klaude.widget.GlassArt
 import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -41,7 +43,15 @@ class ClawdView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** The session meter lit into the platform (null hides the fill), and whether those numbers are stale. */
+    var fraction: Float? = null
+        set(value) { if (value != field) { field = value; stageKey = "" ; invalidate() } }
+    var stale: Boolean = false
+        set(value) { if (value != field) { field = value; stageKey = ""; invalidate() } }
+
     private var look = Clawd3D.lookFor(plan.clip)
+    private var stageBitmap: Bitmap? = null
+    private var stageKey = ""
     private var clipStart = SystemClock.uptimeMillis()
     private var walkStart = 0L
     private var shownX = Float.NaN
@@ -70,19 +80,41 @@ class ClawdView(context: Context) : View(context) {
         shownFacing = if (animate) shownFacing + (targetFacing - shownFacing) * min(1f, dt * 7f) else targetFacing
         lastFrame = now
 
-        val boxW = min(w, (h * 1.2f).toInt())
-        val bmp = bitmapFor(boxW, h)
+        // The stage (backdrop and platform) changes rarely: render it once and reuse it.
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val palette = if (dark) GlassArt.DARK else GlassArt.LIGHT
+        val key = "$w×$h $dark $fraction $stale"
+        if (key != stageKey || stageBitmap == null) {
+            stageBitmap?.recycle()
+            stageBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                val rec = Recorder(w.toFloat(), h.toFloat())
+                GlassArt.stage(rec, w.toFloat(), h.toFloat(), palette, null, 0f, 0.5f, fraction, stale)
+                CanvasRenderer.draw(Canvas(it), rec.build())
+            }
+            stageKey = key
+        }
+        canvas.drawBitmap(stageBitmap!!, paddingLeft.toFloat(), paddingTop.toFloat(), null)
+
+        // Clawd: one fixed size for every pose (a size jump between poses would read as a glitch).
+        val layout = GlassArt.stageLayout(w.toFloat(), h.toFloat(), shownX)
+        val size = min(layout.clawdSize, h * 0.62f)
+        val boxW = (size * 1.9f).toInt().coerceAtLeast(1)
+        val boxH = (layout.groundY + size * 0.14f).toInt().coerceIn(1, h)
+        val bmp = bitmapFor(boxW, boxH)
         bmp.eraseColor(Color.TRANSPARENT)
-        val rec = Recorder(boxW.toFloat(), h.toFloat())
+        val rec = Recorder(boxW.toFloat(), boxH.toFloat())
         val shown = if (walking) Clawd3D.Look(Clawd3D.Pose.WALK) else look
         val t = when {
             !animate -> Clawd3D.stillTime(shown)
             walking -> (now - walkStart) / 1000f
             else -> (now - clipStart) / 1000f
         }
-        Clawd3D.draw(rec, boxW / 2f, h * 0.95f, h * 0.78f, shown, t, shownFacing, reduceMotion = !animate)
+        Clawd3D.draw(rec, boxW / 2f, layout.groundY, size, shown, t, shownFacing, reduceMotion = !animate,
+            shadowAlpha = if (dark) 1.2f else 1f)
         CanvasRenderer.draw(frameCanvas!!, rec.build())
-        canvas.drawBitmap(bmp, paddingLeft + (w - boxW) * shownX, paddingTop.toFloat(), null)
+        canvas.drawBitmap(bmp, paddingLeft + layout.clawdX - boxW / 2f, paddingTop.toFloat(), null)
+        // A sleeping Clawd only breathes: half the frame rate is plenty.
+        if (animate && isShown && shown.pose == Clawd3D.Pose.SLEEP) { postInvalidateDelayed(33); return }
         if (animate && isShown) postInvalidateOnAnimation()
     }
 
@@ -108,6 +140,7 @@ class ClawdView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         frameBitmap?.recycle(); frameBitmap = null; frameCanvas = null
+        stageBitmap?.recycle(); stageBitmap = null; stageKey = ""
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {

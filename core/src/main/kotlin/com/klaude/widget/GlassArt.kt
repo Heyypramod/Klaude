@@ -28,7 +28,7 @@ object GlassArt {
     val LIGHT = Palette(
         dark = false,
         card0 = 0xFFFFFFFF.toInt(), card1 = 0xFFF7F3EF.toInt(),
-        label = 0xFF1C1C1E.toInt(), secondary = 0xFF86868B.toInt(), accent = 0xFFC9623F.toInt(),
+        label = 0xFF1C1C1E.toInt(), secondary = 0xFF86868B.toInt(), accent = 0xFFB85535.toInt(),
         stage0 = 0xFFF7F2EE.toInt(), stage1 = 0xFFFCFAF8.toInt(), glow = 0xFFFFE3D2.toInt(),
         slabTop0 = 0xFFF4EEE9.toInt(), slabTop1 = 0xFFE4DBD3.toInt(), slabFront0 = 0xFFD8CEC6.toInt(), slabFront1 = 0xFFC2B6AC.toInt(),
         slabEdge = 0xFFFFFFFF.toInt(),

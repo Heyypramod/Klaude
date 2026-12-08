@@ -11,7 +11,12 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
+import android.animation.ValueAnimator
+import android.view.MotionEvent
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -42,6 +47,7 @@ import com.klaude.widget.UsageWidget
 import com.klaude.widget.WidgetClock
 import com.klaude.widget.WidgetModel
 import com.klaude.clawd.ClawdView
+import com.klaude.ui.MeterView
 import com.mochi.engine.PetEvent
 import com.mochi.engine.RenderPlan
 import com.mochi.env.GeoPoint
@@ -70,6 +76,8 @@ class MainActivity : Activity() {
         else Typeface.create(inter, Typeface.BOLD)
     }
     private val options get() = Prefs.of(this)
+    private var group: LinearLayout? = null
+    private val dark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,20 +121,25 @@ class MainActivity : Activity() {
     private fun hasAnyData() = !Prefs.disconnected(this) &&
         Provider.entries.any { Usage.snapshot(this, it) != null }
 
+    private fun depth(s: Screen) = when (s) { Screen.WELCOME, Screen.OVERVIEW -> 0; Screen.PREVIEW, Screen.SETTINGS -> 1; Screen.PIN -> 2 }
+
     private fun show(next: Screen) {
+        val from = screen
+        val firstShow = !::body.isInitialized
         screen = next
+        group = null
         mochi = null
         handler.removeCallbacks(tick)
         val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_NO
         window.decorView.systemUiVisibility = if (light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
         val page = column().apply {
             setBackgroundColor(getColor(R.color.klaude_background))
-            setPadding(dp(24), dp(12), dp(24), dp(12))
+            setPadding(dp(20), dp(8), dp(20), dp(12))
             setOnApplyWindowInsetsListener { view, insets ->
                 @Suppress("DEPRECATION")
                 view.setPadding(
-                    dp(24) + insets.systemWindowInsetLeft, dp(12) + insets.systemWindowInsetTop,
-                    dp(24) + insets.systemWindowInsetRight, dp(12) + insets.systemWindowInsetBottom,
+                    dp(20) + insets.systemWindowInsetLeft, dp(8) + insets.systemWindowInsetTop,
+                    dp(20) + insets.systemWindowInsetRight, dp(12) + insets.systemWindowInsetBottom,
                 )
                 insets
             }
@@ -135,12 +148,14 @@ class MainActivity : Activity() {
         window.navigationBarColor = getColor(R.color.klaude_background)
         body = column()
         footer = column()
-        page.addView(ScrollView(this).apply {
+        val scroller = ScrollView(this).apply {
             isFillViewport = false
             clipToPadding = false
             isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(body)
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        page.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
         page.addView(footer, LinearLayout.LayoutParams(-1, -2))
         setContentView(page)
 
@@ -152,6 +167,15 @@ class MainActivity : Activity() {
             Screen.PIN -> pin()
             Screen.SETTINGS -> settings()
         }
+        // A push or pop between screens, like a navigation stack. Re-showing the same screen stays put.
+        if (!firstShow && from != next && ValueAnimator.areAnimatorsEnabled()) {
+            val dir = if (depth(next) >= depth(from)) 1 else -1
+            for (v in listOf(scroller, footer)) {
+                v.alpha = 0f
+                v.translationX = dp(56) * dir.toFloat()
+                v.animate().alpha(1f).translationX(0f).setDuration(340).setInterpolator(DecelerateInterpolator(2.2f)).start()
+            }
+        }
     }
 
     private fun header(next: Screen) {
@@ -161,11 +185,14 @@ class MainActivity : Activity() {
             Screen.PIN -> Screen.PREVIEW
             else -> null
         }
-        val first = label(if (back == null) "KLAUDE" else "Back", 12, R.color.klaude_muted)
-        if (back != null) {
-            first.minimumHeight = dp(44)
-            first.gravity = Gravity.CENTER_VERTICAL
-            first.setOnClickListener { show(back) }
+        val first = if (back == null) label("KLAUDE", 12, R.color.klaude_muted, true).apply { letterSpacing = 0.12f }
+        else label("\u2039 Back", 17, R.color.klaude_accent).apply {
+            minimumHeight = dp(44)
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            contentDescription = "Back"
+            setOnClickListener { show(back) }
+            springy(this)
         }
         header.addView(first, LinearLayout.LayoutParams(0, -2, 1f))
         if (next == Screen.WELCOME || next == Screen.PIN) {
@@ -197,11 +224,12 @@ class MainActivity : Activity() {
             onPetEvent = { event -> pet(event) }
         }
         mochi = view
-        val stage = surface(24).apply { setPadding(dp(8), dp(8), dp(8), dp(8)) }
-        stage.addView(view, LinearLayout.LayoutParams(-1, dp(190)))
+        val onWidget = WidgetModel.of(Usage.current(this, Instant.now()), Instant.now(), Prefs.disconnected(this))
+        view.fraction = onWidget.sessionFraction
+        view.stale = onWidget.stale
+        add(body, view, 14, dp(210))
         val hearts = label("", 13, R.color.klaude_muted).apply { gravity = Gravity.CENTER; tag = "hearts" }
-        add(stage, hearts, 4)
-        add(body, stage, 16)
+        add(body, hearts, 8)
         actions(listOf(
             "Pet" to { pet(PetEvent.Stroke) }, "Play" to { pet(PetEvent.Play) }, "Hug" to { pet(PetEvent.Hug) },
         ))
@@ -223,7 +251,8 @@ class MainActivity : Activity() {
             val selected = Prefs.provider(this) == provider
             val isLive = live && provider == Provider.CLAUDE
             val plan = if (isLive) ClaudeAccount.plan(this) else null
-            val title = provider.label + (plan?.let { " $it" } ?: "") + (if (isLive) " · live" else "") + if (selected) " · on widget" else ""
+            val title = provider.label + (plan?.let { " $it" } ?: "")
+            val badges = listOfNotNull(if (isLive) "LIVE" else null, if (selected) "ON WIDGET" else null)
             val outcome = if (isLive) ClaudeSync.lastOutcome(this) else null
             val lines = when {
                 disconnected || !m.available -> when {
@@ -231,10 +260,7 @@ class MainActivity : Activity() {
                     provider == Provider.CLAUDE -> "Not signed in. Sign in to Claude, or import a usage file."
                     else -> "No data yet. Import a Codex usage file."
                 }
-                else -> (listOf(
-                    "${m.sessionLabel}: ${m.sessionPercent} · ${m.sessionReset}",
-                    "${m.weeklyLabel}: ${m.weeklyPercent} · ${m.weeklyReset}",
-                ) + usage.snapshot!!.scoped.map { "${it.label}: ${it.usedPercent}% · " +
+                else -> (usage.snapshot!!.scoped.map { "${it.label}: ${it.usedPercent}% · " +
                     com.klaude.widget.resetLabel(it.resetsAt, now).replace("Reset time unavailable", "No current window") } + listOf(
                     when {
                         outcome != null && outcome != ClaudeSync.Outcome.OK -> outcome.message
@@ -247,7 +273,7 @@ class MainActivity : Activity() {
                         .format(java.util.Date.from(usage.snapshot.syncedAt)),
                 )).joinToString("\n")
             }
-            card(title, lines)
+            usageCard(title, badges, if (disconnected || !m.available) null else m, lines)
         }
         ClaudeSync.status(this)?.takeIf { !it.ok }?.let {
             card("Claude service status", it.description.ifEmpty { "Some Claude services have problems." } + "\nFrom status.claude.com")
@@ -294,7 +320,7 @@ class MainActivity : Activity() {
                 val how = if (ClaudeAccount.mode(this) == ClaudeAccount.Mode.WEB) "claude.ai" else "an OAuth token"
                 add(body, label("Signed in with $how" + (ClaudeAccount.plan(this)?.let { " · $it" } ?: "") +
                     ". The sign-in is encrypted on this phone and is only sent to Anthropic.", 13, R.color.klaude_muted), 8)
-                button(body, "Sign out", primary = false, run = ::confirmSignOut)
+                button(body, "Sign out", primary = false, destructive = true, run = ::confirmSignOut)
             }
         }
         add(body, label("Klaude reads the same numbers as claude.ai's usage page. Anthropic does not offer this as a " +
@@ -336,7 +362,7 @@ class MainActivity : Activity() {
             row("Music detection", if (musicOn) "On. Klaude sees only whether something is playing." else
                 "Off. Let Clawd notice when music plays, without the microphone.", ::explainMusicAccess)
         }
-        button(body, "Clear Clawd's data", quiet = true) {
+        button(body, "Clear Clawd's data", quiet = true, destructive = true) {
             PetHost.clear(this); UsageWidget.refreshAsync(this); show(Screen.SETTINGS)
         }
 
@@ -368,7 +394,9 @@ class MainActivity : Activity() {
             "Instagram" to "https://www.instagram.com/heypramod.of/",
             "GitHub" to "https://github.com/Heyypramod",
         )) button(body, label, quiet = true) { openPage(url) }
-        button(body, "Disconnect / Wipe Data", quiet = true, run = ::confirmDisconnect)
+        group = null
+        section("Data")
+        button(body, "Disconnect / Wipe Data", quiet = true, destructive = true, run = ::confirmDisconnect)
         button(footer, "Done") { show(Screen.OVERVIEW) }
     }
 
@@ -679,64 +707,176 @@ class MainActivity : Activity() {
     }
 
     private fun switchRow(title: String, summary: String, checked: Boolean, onChanged: (Boolean) -> Unit) {
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(dp(16), dp(11), dp(12), dp(11))
+        }
         val copy = column()
-        add(copy, label(title, 14, bold = true), 0)
-        add(copy, label(summary, 12, R.color.klaude_muted), 5)
-        row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(Switch(this).apply {
-            isChecked = checked
-            contentDescription = title
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            thumbTintList = ColorStateList(states, intArrayOf(getColor(R.color.klaude_on_accent), getColor(R.color.klaude_text)))
-            trackTintList = ColorStateList(states, intArrayOf(getColor(R.color.klaude_accent), getColor(R.color.klaude_raised)))
-            setOnCheckedChangeListener { _, on -> onChanged(on) }
-        })
-        add(body, row, 16)
+        add(copy, label(title, 16), 0)
+        add(copy, label(summary, 13, R.color.klaude_muted), 3)
+        row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
+        row.addView(iosSwitch(checked, title, onChanged))
+        groupRow(row)
     }
 
-    /** A tappable settings row with a title and a summary. */
+    /** An iOS-style switch: a 51 × 31 pill with a white, shadowed knob. */
+    private fun iosSwitch(checked: Boolean, title: String, onChanged: (Boolean) -> Unit) = Switch(this).apply {
+        isChecked = checked
+        contentDescription = title
+        showText = false
+        thumbTintList = null
+        val knob = LayerDrawable(arrayOf(
+            GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x1F000000); setSize(dp(31), dp(31)) },
+            GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFFFFFF.toInt()); setSize(dp(27), dp(27)) },
+        )).apply {
+            setLayerInset(0, 0, dp(1), 0, 0)
+            setLayerInset(1, dp(2), dp(2), dp(2), dp(2))
+        }
+        thumbDrawable = knob
+        trackDrawable = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setSize(dp(51), dp(31)); setColor(0xFFFFFFFF.toInt()) }
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        trackTintList = ColorStateList(states, intArrayOf(getColor(R.color.klaude_accent), getColor(if (dark) R.color.klaude_raised else R.color.klaude_segment)))
+        switchMinWidth = dp(51)
+        setOnCheckedChangeListener { _, on -> onChanged(on) }
+    }
+
+    /** A tappable settings row with a title, a summary and a chevron. */
     private fun row(title: String, summary: String, run: () -> Unit) {
-        val copy = column().apply {
-            minimumHeight = dp(48)
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(dp(16), dp(11), dp(14), dp(11))
             isFocusable = true
+            background = pressable()
             setOnClickListener { run() }
         }
-        add(copy, label(title, 14, bold = true), 0)
-        add(copy, label(summary, 12, R.color.klaude_muted), 5)
-        add(body, copy, 16)
+        val copy = column()
+        add(copy, label(title, 16), 0)
+        add(copy, label(summary, 13, R.color.klaude_muted), 3)
+        row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label("\u203A", 22, R.color.klaude_muted).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+        groupRow(row)
     }
 
-    private fun section(name: String) = add(body, label(name.uppercase(), 12, R.color.klaude_muted, true), 28)
-
-    private fun chips(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-        val row = LinearLayout(this)
-        labels.forEachIndexed { i, name ->
-            row.addView(action(name, i == selected) { onPick(i) }.apply { textSize = 13f },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = if (i == labels.lastIndex) 0 else dp(6) })
+    /** A row of accent (or destructive) text inside a group, iOS's way of showing a plain action. */
+    private fun linkRow(title: String, destructive: Boolean, run: () -> Unit) {
+        val row = label(title, 16, if (destructive) R.color.klaude_destructive else R.color.klaude_accent).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isFocusable = true
+            background = pressable()
+            asButton(this)
+            setOnClickListener { run() }
         }
-        add(body, row, 10)
+        groupRow(row)
+    }
+
+    /** Adds [view] to the current inset group, starting one if the last thing on the page is not a group. */
+    private fun groupRow(view: View) {
+        var g = group
+        if (g == null || body.childCount == 0 || body.getChildAt(body.childCount - 1) !== g) {
+            g = column().apply { background = shape(R.color.klaude_surface, 14); clipToOutline = true }
+            add(body, g, 10)
+            group = g
+        } else {
+            g.addView(View(this).apply { setBackgroundColor(getColor(R.color.klaude_separator)) },
+                LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(16) })
+        }
+        g.addView(view, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun pressable() = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply { setColor(getColor(R.color.klaude_pressed)) })
+        addState(intArrayOf(), GradientDrawable().apply { setColor(0) })
+        setExitFadeDuration(220)
+    }
+
+    private fun section(name: String) = add(body, label(name.uppercase(), 13, R.color.klaude_muted).apply {
+        letterSpacing = 0.03f
+        setPadding(dp(16), 0, dp(16), 0)
+    }, 30)
+
+    /** An iOS segmented control. */
+    private fun chips(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+        val bar = LinearLayout(this).apply {
+            background = shape(R.color.klaude_segment, 11)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        labels.forEachIndexed { i, name ->
+            val on = i == selected
+            val seg = label(name, 14, R.color.klaude_text, on).apply {
+                gravity = Gravity.CENTER
+                isFocusable = true
+                isSelected = on
+                if (on) {
+                    background = shape(R.color.klaude_segment_selected, 9)
+                    elevation = dp(2).toFloat()
+                    outlineAmbientShadowColor(this)
+                }
+                asButton(this)
+                setOnClickListener { if (!on) onPick(i) }
+            }
+            bar.addView(seg, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        add(body, bar, 10, dp(44))
+    }
+
+    private fun outlineAmbientShadowColor(v: View) {
+        if (Build.VERSION.SDK_INT >= 28) { v.outlineAmbientShadowColor = 0x40000000; v.outlineSpotShadowColor = 0x40000000 }
     }
 
     private fun actions(items: List<Pair<String, () -> Unit>>) {
         val row = LinearLayout(this)
         items.forEachIndexed { i, (name, run) ->
-            row.addView(action(name, false, run = run).apply { textSize = 13f },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = if (i == items.lastIndex) 0 else dp(6) })
+            row.addView(action(name, false, run = run).apply { textSize = 15f },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = if (i == items.lastIndex) 0 else dp(8) })
         }
         add(body, row, 10)
     }
 
-    private fun title(value: String) = add(body, label(value, 30, bold = true), 18)
+    private fun title(value: String) = add(body, label(value, 34, bold = true).apply { letterSpacing = -0.02f }, 6)
 
-    private fun paragraph(value: String) = add(body, label(value, 14, R.color.klaude_muted), 10)
+    private fun paragraph(value: String) = add(body, label(value, 15, R.color.klaude_muted), 10)
 
     private fun card(title: String, summary: String) {
         val surface = surface()
-        add(surface, label(title, 14, bold = true), 0)
-        add(surface, label(summary, 14, R.color.klaude_muted), 8)
-        add(body, surface, 16)
+        add(surface, label(title, 16, bold = true), 0)
+        add(surface, label(summary, 14, R.color.klaude_muted), 6)
+        add(body, surface, 14)
     }
+
+    /** A usage card: the provider, badges, then each limit with its glass meter, then notes. */
+    private fun usageCard(title: String, badges: List<String>, m: WidgetModel?, notes: String) {
+        val surface = surface(18)
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label(title, 17, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        for (b in badges) head.addView(label(b, 11, R.color.klaude_accent, true).apply {
+            letterSpacing = 0.06f
+            background = shape(R.color.klaude_accent_tint, 8)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        add(surface, head, 0)
+        if (m != null) {
+            for ((name, pct, reset, fraction) in listOf(
+                Quad(m.sessionLabel, m.sessionPercent, m.sessionReset, m.sessionFraction),
+                Quad(m.weeklyLabel, m.weeklyPercent, m.weeklyReset, m.weeklyFraction),
+            )) {
+                val line = LinearLayout(this).apply { gravity = Gravity.BOTTOM }
+                line.addView(label(name, 14, R.color.klaude_muted), LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(label(pct, 22, bold = true).apply { letterSpacing = -0.01f })
+                add(surface, line, 14)
+                add(surface, MeterView(this, fraction, m.stale), 6, dp(8))
+                add(surface, label(reset, 13, R.color.klaude_muted), 6)
+                surface.getChildAt(surface.childCount - 3).contentDescription = "$name $pct"
+            }
+        }
+        if (notes.isNotEmpty()) add(surface, label(notes, 13, R.color.klaude_muted), if (m != null) 14 else 8)
+        add(body, surface, 14)
+    }
+
+    private data class Quad(val a: String, val b: String, val c: String, val d: Float?)
 
     private fun surface(radius: Int = 16) = column().apply {
         background = shape(R.color.klaude_surface, radius)
@@ -754,26 +894,53 @@ class MainActivity : Activity() {
         }
 
     private fun button(
-        parent: LinearLayout, title: String, primary: Boolean = true, quiet: Boolean = false, run: () -> Unit,
-    ) = add(parent, action(title, primary, quiet, run), 10, dp(52))
+        parent: LinearLayout, title: String, primary: Boolean = true, quiet: Boolean = false, destructive: Boolean = false,
+        run: () -> Unit,
+    ) {
+        if (quiet && parent === body) linkRow(title, destructive, run)
+        else add(parent, action(title, primary, quiet, run).apply {
+            if (destructive) setTextColor(getColor(R.color.klaude_destructive))
+        }, 10, dp(50))
+    }
 
+    /** A filled (primary), tinted (secondary) or plain (quiet) button with a springy press. */
     private fun action(title: String, primary: Boolean, quiet: Boolean = false, run: () -> Unit) =
-        label(title, 14, if (primary && !quiet) R.color.klaude_on_accent else R.color.klaude_text, true).apply {
+        label(title, 16, if (primary && !quiet) R.color.klaude_on_accent else R.color.klaude_accent, true).apply {
             gravity = Gravity.CENTER
             isFocusable = true
-            background = RippleDrawable(
-                ColorStateList.valueOf(0x22000000),
-                if (quiet) null else shape(if (primary) R.color.klaude_accent else R.color.klaude_raised, 16),
-                shape(R.color.klaude_accent, 16),
-            )
-            accessibilityDelegate = object : View.AccessibilityDelegate() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.className = "android.widget.Button"
-                }
+            background = when {
+                quiet -> null
+                primary -> shape(R.color.klaude_accent, 14)
+                else -> shape(R.color.klaude_accent_tint, 14)
             }
+            asButton(this)
+            springy(this)
             setOnClickListener { run() }
         }
+
+    private fun asButton(v: View) {
+        v.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = "android.widget.Button"
+            }
+        }
+    }
+
+    /** Shrinks a little under the finger and springs back on release; does not consume the touch. */
+    @Suppress("ClickableViewAccessibility")
+    private fun springy(v: View) {
+        v.setOnTouchListener { view, e ->
+            if (!ValueAnimator.areAnimatorsEnabled()) return@setOnTouchListener false
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).alpha(0.82f)
+                    .setDuration(110).setInterpolator(DecelerateInterpolator()).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                    .setDuration(420).setInterpolator(OvershootInterpolator(3f)).start()
+            }
+            false
+        }
+    }
 
     private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(getColor(color))
