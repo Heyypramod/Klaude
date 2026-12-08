@@ -3,8 +3,8 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/widget_background" android:clipToOutline="true">
     <LinearLayout android:id="@+id/usage" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="horizontal" android:padding="14dp">
-        <FrameLayout android:id="@+id/tile" android:layout_width="128dp" android:layout_height="match_parent" >
+        android:orientation="horizontal" android:padding="12dp">
+        <FrameLayout android:id="@+id/tile" android:background="@drawable/widget_tile_16" android:clipToOutline="true" android:layout_width="128dp" android:layout_height="match_parent" >
             <ImageView android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:scaleType="centerCrop" />
             <ImageView android:id="@+id/hearts" android:layout_width="46dp" android:layout_height="14dp"
@@ -12,7 +12,7 @@
                 android:scaleType="fitStart" />
         </FrameLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:layout_marginStart="14dp" android:gravity="center_vertical" android:orientation="vertical">
+            android:layout_marginStart="12dp" android:gravity="center_vertical" android:orientation="vertical">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center_vertical" android:orientation="horizontal">
                 <TextView android:id="@+id/widget_status" android:layout_width="0dp" android:layout_weight="1"
@@ -30,14 +30,14 @@
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:layout_marginStart="10dp" android:orientation="vertical">
                         <TextView android:id="@+id/session_label" android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:maxLines="1" android:ellipsize="end" style="@style/KlaudeWidgetRow" />
+                            android:maxLines="1" android:ellipsize="end" android:textSize="14sp" style="@style/KlaudeWidgetRow" />
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="3dp" android:orientation="horizontal" android:gravity="center_vertical">
                             <TextView android:id="@+id/session_percent" android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" style="@style/KlaudeWidgetValue" />
+                                android:layout_height="wrap_content" android:textSize="13sp" style="@style/KlaudeWidgetValue" />
                             <TextView android:id="@+id/session_reset" android:layout_width="0dp" android:layout_weight="1"
-                                android:layout_height="wrap_content" android:layout_marginStart="6dp" android:maxLines="1"
-                                android:ellipsize="end" style="@style/KlaudeWidgetMeta" />
+                                android:layout_height="wrap_content" android:layout_marginStart="5dp" android:maxLines="1"
+                                android:ellipsize="end" android:textSize="11sp" style="@style/KlaudeWidgetMeta" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
@@ -48,14 +48,14 @@
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:layout_marginStart="10dp" android:orientation="vertical">
                         <TextView android:id="@+id/weekly_label" android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:maxLines="1" android:ellipsize="end" style="@style/KlaudeWidgetRow" />
+                            android:maxLines="1" android:ellipsize="end" android:textSize="14sp" style="@style/KlaudeWidgetRow" />
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="3dp" android:orientation="horizontal" android:gravity="center_vertical">
                             <TextView android:id="@+id/weekly_percent" android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" style="@style/KlaudeWidgetValue" />
+                                android:layout_height="wrap_content" android:textSize="13sp" style="@style/KlaudeWidgetValue" />
                             <TextView android:id="@+id/weekly_reset" android:layout_width="0dp" android:layout_weight="1"
-                                android:layout_height="wrap_content" android:layout_marginStart="6dp" android:maxLines="1"
-                                android:ellipsize="end" style="@style/KlaudeWidgetMeta" />
+                                android:layout_height="wrap_content" android:layout_marginStart="5dp" android:maxLines="1"
+                                android:ellipsize="end" android:textSize="11sp" style="@style/KlaudeWidgetMeta" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>

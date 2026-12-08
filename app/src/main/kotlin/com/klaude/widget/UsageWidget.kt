@@ -223,7 +223,7 @@ open class UsageWidget : AppWidgetProvider() {
         private fun sizes(layout: Int, w: Int, h: Int): Triple<Int, Int, Int> = when (layout) {
             R.layout.widget_square -> Triple(w - 20, h - 20 - 52, 40)
             R.layout.widget_large -> Triple(w - 28, h - 28 - 104, 58)
-            else -> (h - 28).coerceIn(72, 150).let { Triple(it, it, 46) }
+            else -> (h - 24).coerceIn(72, 150).let { Triple(it, it, 46) }
         }.let { (sw, sh, hw) -> Triple(sw.coerceAtLeast(60), sh.coerceAtLeast(48), hw) }
 
         private fun scale(widthDp: Int, density: Float) = minOf(density, MAX_BITMAP_W / widthDp)
@@ -239,7 +239,8 @@ open class UsageWidget : AppWidgetProvider() {
             val w = (wDp * s).toInt(); val h = (hDp * s).toInt()
             val drift = (frame.now.epochSecond % 3600) / 60f
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-                ClawdStage.draw(context, Canvas(it), w.toFloat(), h.toFloat(), frame.plan, frame.sky, time = drift, rich = hDp >= 64)
+                ClawdStage.draw(context, Canvas(it), w.toFloat(), h.toFloat(), frame.plan, frame.sky, time = drift, rich = hDp >= 64,
+                    rounded = Build.VERSION.SDK_INT < 31) // Android 12+ clips the tile to its rounded outline
             }
         }
 

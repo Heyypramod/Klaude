@@ -61,9 +61,10 @@ internal object ClawdStage {
         canvas.restore()
     }
 
-    /** The widget tile: one still per update. */
-    fun draw(context: Context, canvas: Canvas, w: Float, h: Float, plan: RenderPlan?, sky: SkyState, time: Float, rich: Boolean) {
-        val r = radius(w, h)
+    /** The widget tile: one still per update. [rounded] is false where the widget's layout rounds the tile itself. */
+    fun draw(context: Context, canvas: Canvas, w: Float, h: Float, plan: RenderPlan?, sky: SkyState, time: Float, rich: Boolean,
+             rounded: Boolean = true) {
+        val r = if (rounded) radius(w, h) else 0f
         background(canvas, w, h, sky, time, rich, r)
         if (plan == null) return
         val s = ClawdSprites.sprite(context, ClawdSprites.nameFor(plan))

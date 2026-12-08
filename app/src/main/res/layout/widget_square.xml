@@ -4,7 +4,7 @@
     android:background="@drawable/widget_background" android:clipToOutline="true">
     <LinearLayout android:id="@+id/usage" android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical" android:padding="10dp">
-        <FrameLayout android:id="@+id/tile" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <FrameLayout android:id="@+id/tile" android:background="@drawable/widget_tile_14" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <ImageView android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:scaleType="centerCrop" />
             <ImageView android:id="@+id/hearts" android:layout_width="40dp" android:layout_height="12dp"
