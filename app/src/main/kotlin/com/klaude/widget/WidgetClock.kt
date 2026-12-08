@@ -13,7 +13,7 @@ import com.klaude.sync.ClaudeSync
 
 /**
  * A 15-minute inexact job while a widget is placed or you are signed in: fetches live Claude usage,
- * refreshes the reset countdowns, Mochi's baseline (time of day, sleep, hearts) and, when a location
+ * refreshes the reset countdowns, Clawd's baseline (time of day, sleep, hearts) and, when a location
  * is set, the hourly weather.
  */
 class WidgetClock : JobService() {

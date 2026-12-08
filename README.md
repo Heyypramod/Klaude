@@ -1,25 +1,26 @@
 # Klaude
 
-An Android home-screen widget for your real **Claude** and **Codex** usage limits, with **Mochi**, a small 2.5D companion who stands on your session bar.
+An Android home-screen widget for your real **Claude** and **Codex** usage limits, with **Clawd**, the pixel-art crab, standing on your session bar.
 
-- **Header:** the provider (Claude or Codex) and Mochi's three hearts.
+- **Header:** the provider (Claude or Codex) and Clawd's three hearts.
 - **Session:** a large session percentage, with the window's real name and reset countdown. Claude's short window is its **5-hour session**, never called "daily".
 - **Live Claude usage:** sign in to Claude in the app and the numbers refresh by themselves: every 15 minutes in the background and every minute while Klaude is open, straight from Anthropic with no server in between. Per-model weekly limits (such as Fable) and Claude service incidents are shown too.
-- **Mochi follows your work:** while your session usage is not changing, Mochi sleeps. When it rises, Mochi wakes and roams the platform. Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Mochi rests or during your sleep hours.
-- **Stage:** Mochi on the session bar, in front of a quiet sky with the real sun, moon and weather when you choose a location.
+- **Clawd follows your work:** while your session usage is not changing, Clawd sleeps. When it rises, Clawd wakes and roams the platform. Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Clawd rests or during your sleep hours.
+- **Reactions:** taps, hugs, music, rain, nearing the limit and quota resets play ClawdMoji animations: sunglasses, a heart, maracas, rain, fire, cake and more.
+- **Stage:** Clawd on the session bar, in front of a quiet sky with the real sun, moon and weather when you choose a location.
 - **Weekly:** the weekly percentage, meter and reset countdown.
 - **States:** clearly marked **stale** (with its age) or **no data**. Klaude never shows example numbers.
 - **Theme:** System, Light or Dark, chosen in Settings and never from the time of day.
 - **Sizes:** square 2×2, wide 4×2 and large 4×4.
 
-Tap Mochi on the widget to pet him. In the app he is animated and responds to taps, double taps, strokes and long presses, plus Pet, Play, Hug, Coffee, Diet Coke and Focus buttons.
+Tap Clawd on the widget to pet him. In the app he is animated and responds to taps, double taps, strokes and long presses, plus Pet, Play, Hug, Coffee, Diet Coke and Focus buttons.
 
 ## Two builds
 
 | | **Klaude** | **Klaude Lite** |
 |---|---|---|
-| Live Claude sign-in, widgets, Mochi, hearts, sky, Codex import | ✓ | ✓ |
-| Automatic music detection (Mochi puts on headphones when music plays) | ✓, needs notification access | — (use the "I'm listening to music" switch) |
+| Live Claude sign-in, widgets, Clawd, hearts, sky, Codex import | ✓ | ✓ |
+| Automatic music detection (Clawd breaks out the maracas when music plays) | ✓, needs notification access | — (use the "I'm listening to music" switch) |
 | Package | `com.klaude` | `com.klaude.lite` (can be installed next to Klaude) |
 | Google Play Protect | May block a sideloaded install, because the app can ask for notification access | Not expected to be blocked for that reason |
 
@@ -56,7 +57,11 @@ Copy the file to your phone privately, then use **Import Claude file** or **Impo
 
 ## Credits
 
-The live-usage sign-in and the endpoint parsing are adapted from [clawd-usage-android](https://github.com/david-x3d/clawd-usage-android) (MIT, © 2026 Venger Sergey and David). Its licence is shipped in `app/src/main/assets/licenses/clawd-usage-MIT.txt`. Klaude's design, widgets and Mochi are its own; the Clawd mascot is not used.
+The live-usage sign-in and the endpoint parsing are adapted from [clawd-usage-android](https://github.com/david-x3d/clawd-usage-android) (MIT, © 2026 Venger Sergey and David). Its licence is shipped in `app/src/main/assets/licenses/clawd-usage-MIT.txt`. Klaude's design and widgets are its own.
+
+Clawd's pixel art and animations come from [ClawdMoji](https://github.com/afspies/ClawdMoji) (MIT, © 2026 afspies and contributors: victor-bajanov, Nitjsefnie, aelliott-sol, martina-sol). `tools/clawd/make_sprites.py` turns a ClawdMoji checkout into the app's sprite strips; the everyday poses (idle, walk, sleep, hop, look, happy, wave) are drawn from ClawdMoji's grid and helpers. Its licence is shipped in `app/src/main/assets/licenses/clawdmoji-MIT.txt`.
+
+Clawd is the Claude Code mascot. Klaude is an unofficial fan project and is not affiliated with or endorsed by Anthropic.
 
 ## Development
 
@@ -69,8 +74,8 @@ The Android CI workflow does the following on an API 35 emulator:
 - renders every widget size, theme and data state
 - screenshots the app and records a screen video
 
-The vendored character library in `mochi/` is updated with `tools/sync_mochi.sh /path/to/mochi`.
+The behaviour engine, sky and hearts come from the vendored library in `mochi/` (updated with `tools/sync_mochi.sh /path/to/mochi`); Clawd's sprites are rebuilt with `python3 tools/clawd/make_sprites.py /path/to/ClawdMoji`.
 
 ## Support
 
-Settings lists PayPal, Ko-fi, the website, Instagram and GitHub. Klaude and Mochi are free; no character or animation is paid.
+Settings lists PayPal, Ko-fi, the website, Instagram and GitHub. Klaude is free; no character or animation is paid.

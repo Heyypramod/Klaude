@@ -3,6 +3,8 @@
 This page lists what is not done, not verified or deliberately left out. The [test report](test-report.md) says which of these were checked and how.
 
 ## Character art
+- **Clawd replaced Mochi.** The character is now ClawdMoji's pixel-art Clawd. The engine's clips map onto 27 sprites (7 everyday poses plus 20 ClawdMoji variants), so several clips share one animation, and themed reactions (maracas for music, a sombrero, sushi) stand in for Mochi's literal props. Moonlight and Down Under are left out because their opaque square backgrounds can't stand on the platform. Clawd is Anthropic's mascot, and Klaude is an unofficial fan project.
+- **The widget shows one frame.** Home-screen widgets show one still pose per update; the animation plays in the app.
 - **No production art pack.** `Mochi_Production_Pack.zip` was never available while this was built. Mochi is drawn by a procedural 2.5D rig in the Mochi library: layered body, face, accessories and shading, based on the Figma file. The exported sprites in `mochi/assets/mochi/` are rendered from that rig. A hand-drawn pack can replace them later.
 - **No exact beat sync.** Dancing uses a fixed tempo. Klaude reads only the media session's playback state and never listens to audio, so it cannot detect beats.
 

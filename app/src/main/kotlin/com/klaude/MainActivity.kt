@@ -41,7 +41,7 @@ import com.klaude.widget.SquareWidget
 import com.klaude.widget.UsageWidget
 import com.klaude.widget.WidgetClock
 import com.klaude.widget.WidgetModel
-import com.mochi.android.MochiView
+import com.klaude.clawd.ClawdView
 import com.mochi.engine.PetEvent
 import com.mochi.engine.RenderPlan
 import com.mochi.env.GeoPoint
@@ -60,7 +60,7 @@ class MainActivity : Activity() {
     private var previewSize = Size.WIDE
     private var locationDenied = false
     private var syncing = false
-    private var mochi: MochiView? = null
+    private var mochi: ClawdView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val tick = Runnable { pet(PetEvent.Tick) }
     private val liveTick = object : Runnable { override fun run() { syncLive(force = false); handler.postDelayed(this, LIVE_EVERY_MS) } }
@@ -178,7 +178,7 @@ class MainActivity : Activity() {
 
     private fun welcome() {
         title("Check your Claude and Codex limits")
-        paragraph("Klaude shows your real session and weekly limits on your home screen, with Mochi keeping you company. " +
+        paragraph("Klaude shows your real session and weekly limits on your home screen, with Clawd keeping you company. " +
             "Sign in to Claude and the numbers stay up to date by themselves, straight from Anthropic with no server in between.")
         button(body, "Sign in with Claude", run = ::signIn)
         button(body, "Use an OAuth token", primary = false, run = ::askToken)
@@ -192,8 +192,8 @@ class MainActivity : Activity() {
 
     private fun overview() {
         title("Your usage")
-        val view = MochiView(this).apply {
-            contentDescription = "Mochi. Tap, double-tap, stroke or long-press to interact."
+        val view = ClawdView(this).apply {
+            contentDescription = "Clawd. Tap, double-tap, stroke or long-press to interact."
             onPetEvent = { event -> pet(event) }
         }
         mochi = view
@@ -267,14 +267,14 @@ class MainActivity : Activity() {
         chips(Size.entries.map { it.label }, Size.entries.indexOf(previewSize)) { previewSize = Size.entries[it]; show(Screen.PREVIEW) }
         add(body, label("Theme", 14, bold = true), 18)
         themeChips(Screen.PREVIEW)
-        option("Show environment", "A quiet sky behind Mochi: sun, moon and weather when a location is set.", "ambient", true, Screen.PREVIEW)
+        option("Show environment", "A quiet sky behind Clawd: sun, moon and weather when a location is set.", "ambient", true, Screen.PREVIEW)
         button(footer, "Use this appearance") { show(Screen.PIN) }
     }
 
     private fun pin() {
         title("A quieter home screen")
         widgetPreview()
-        card("Ready for your home screen", "Your Android launcher decides the widget's exact size and position. Tap Mochi on the widget to pet him.")
+        card("Ready for your home screen", "Your Android launcher decides the widget's exact size and position. Tap Clawd on the widget to pet him.")
         button(footer, "Add to home screen", run = ::pinWidget)
         button(footer, "Edit appearance", primary = false) { show(Screen.PREVIEW) }
     }
@@ -310,13 +310,13 @@ class MainActivity : Activity() {
         }
         add(body, label("Theme", 14, bold = true), 16)
         themeChips(Screen.SETTINGS)
-        option("Show environment", "Sky, sun, moon and weather behind Mochi.", "ambient", true, Screen.SETTINGS)
+        option("Show environment", "Sky, sun, moon and weather behind Clawd.", "ambient", true, Screen.SETTINGS)
 
-        section("Mochi")
+        section("Clawd")
         val hearts = PetHost.hearts(this)
         add(body, label("${HeartsArt.describe(hearts)}. Hearts come back when you spend time together.", 13, R.color.klaude_muted), 8)
-        add(body, label("Mochi sleeps while your session usage is not changing, and roams the platform while it rises. " +
-            "A tap wakes Mochi for a few minutes.", 13, R.color.klaude_muted), 8)
+        add(body, label("Clawd sleeps while your session usage is not changing, and roams the platform while it rises. " +
+            "A tap wakes Clawd for a few minutes.", 13, R.color.klaude_muted), 8)
         add(body, label("Hearts fade", 14, bold = true), 16)
         val fades = PetHost.Fade.entries
         chips(fades.map { it.label }, fades.indexOf(PetHost.fade(this))) {
@@ -325,18 +325,18 @@ class MainActivity : Activity() {
             show(Screen.SETTINGS)
         }
         add(body, label(PetHost.fade(this).summary, 12, R.color.klaude_muted), 6)
-        option("Character animation", "Animate Mochi in the app. Off shows still poses.", "animation", true, Screen.SETTINGS)
+        option("Character animation", "Animate Clawd in the app. Off shows still poses.", "animation", true, Screen.SETTINGS)
         val start = options.getInt("sleepStart", 23); val end = options.getInt("sleepEnd", 7)
-        row("Sleep hours", "%02d:00 – %02d:00. Mochi rests: a heart lasts 4 hours.".format(start, end), ::pickSleepHours)
+        row("Sleep hours", "%02d:00 – %02d:00. Clawd rests: a heart lasts 4 hours.".format(start, end), ::pickSleepHours)
         option("Reduced motion", "Hold still poses instead of animating.", "reducedMotion", false, Screen.SETTINGS)
         option("Quiet mode", "Only reactions you start yourself.", "quiet", false, Screen.SETTINGS)
-        option("I'm listening to music", "Mochi puts on headphones until you turn this off.", "music", false, Screen.SETTINGS)
+        option("I'm listening to music", "Clawd breaks out the maracas until you turn this off.", "music", false, Screen.SETTINGS)
         if (MusicState.available(this)) {
             val musicOn = MusicState.enabled(this)
             row("Music detection", if (musicOn) "On. Klaude sees only whether something is playing." else
-                "Off. Let Mochi notice when music plays, without the microphone.", ::explainMusicAccess)
+                "Off. Let Clawd notice when music plays, without the microphone.", ::explainMusicAccess)
         }
-        button(body, "Clear Mochi's data", quiet = true) {
+        button(body, "Clear Clawd's data", quiet = true) {
             PetHost.clear(this); UsageWidget.refreshAsync(this); show(Screen.SETTINGS)
         }
 
@@ -374,14 +374,14 @@ class MainActivity : Activity() {
 
     private fun editionDescription() = if (getString(R.string.edition) == "lite")
         "Klaude Lite: everything except automatic music detection, so it never asks for notification access. " +
-            "Use \"I'm listening to music\" to give Mochi headphones. Pick Lite if Google Play Protect blocks the full app."
+            "Use \"I'm listening to music\" to make Clawd dance. Pick Lite if Google Play Protect blocks the full app."
     else
         "Klaude (full): includes automatic music detection, which needs notification access (Klaude only sees " +
             "whether something is playing). If Google Play Protect blocks installing it, use Klaude Lite."
 
-    // ---- Mochi ---------------------------------------------------------------------------------
+    // ---- Clawd ---------------------------------------------------------------------------------
 
-    /** Sends an interaction to Mochi off the main thread, then updates the live view and the widget. */
+    /** Sends an interaction to Clawd off the main thread, then updates the live view and the widget. */
     private fun pet(event: PetEvent) {
         val app = applicationContext
         Thread {
@@ -396,7 +396,7 @@ class MainActivity : Activity() {
         val view = mochi ?: return
         view.plan = plan
         (window.decorView.findViewWithTag<TextView>("hearts"))?.text = HeartsArt.describe(plan.hearts) +
-            if (plan.hearts < 1.5f) " · Mochi would love a little time with you" else ""
+            if (plan.hearts < 1.5f) " · Clawd would love a little time with you" else ""
         handler.removeCallbacks(tick)
         val wait = plan.refreshAt?.let { it.toEpochMilli() - System.currentTimeMillis() } ?: 60_000L
         handler.postDelayed(tick, wait.coerceIn(500L, 10 * 60_000L))
@@ -419,7 +419,7 @@ class MainActivity : Activity() {
         holder.setOnClickListener {
             Thread { runCatching { PetHost.send(applicationContext, PetEvent.Tap) }; runOnUiThread { if (!isDestroyed) render() } }.start()
         }
-        holder.contentDescription = "Widget preview. Tap to pet Mochi."
+        holder.contentDescription = "Widget preview. Tap to pet Clawd."
         add(body, holder, 16, dp(previewSize.heightDp))
     }
 
@@ -579,7 +579,7 @@ class MainActivity : Activity() {
 
     private fun pickSleepHours() {
         val hours = (0..23).map { "%02d:00".format(it) }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Mochi goes to sleep at").setItems(hours) { _, start ->
+        AlertDialog.Builder(this).setTitle("Clawd goes to sleep at").setItems(hours) { _, start ->
             AlertDialog.Builder(this).setTitle("…and wakes up at").setItems(hours) { _, end ->
                 options.edit().putInt("sleepStart", start).putInt("sleepEnd", end).apply()
                 UsageWidget.refreshAsync(this)
@@ -655,7 +655,7 @@ class MainActivity : Activity() {
     private fun confirmDisconnect() {
         AlertDialog.Builder(this)
             .setTitle("Disconnect and wipe local data?")
-            .setMessage("This signs you out and clears saved usage, settings, Mochi's hearts and location, and resets your home-screen widget.")
+            .setMessage("This signs you out and clears saved usage, settings, Clawd's hearts and location, and resets your home-screen widget.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Wipe data") { _, _ ->
                 val result = runCatching { LocalData.disconnect(this) }

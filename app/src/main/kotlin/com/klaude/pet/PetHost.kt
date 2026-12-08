@@ -21,7 +21,7 @@ import java.time.Instant
 import java.time.LocalTime
 
 /**
- * Connects Mochi's pure engine to the app: settings from preferences, inputs from the selected
+ * Connects the pet behaviour engine to the app: settings from preferences, inputs from the selected
  * provider's real usage, the music listener and the cached weather; state persisted in PetStore.
  * One lock serialises the widget, the app and the music listener.
  */
@@ -30,12 +30,12 @@ internal object PetHost {
 
     /**
      * Whether hearts fade. When on, one heart lasts an hour while you use Claude (a third every
-     * 20 minutes) and four hours while Mochi rests (no usage, or your sleep hours).
+     * 20 minutes) and four hours while Clawd rests (no usage, or your sleep hours).
      */
     enum class Fade(val label: String, val summary: String) {
         OFF("Off", "Hearts stay where they are."),
         ON("On", "While you use Claude, a heart lasts 1 hour (a third every 20 minutes). " +
-            "While Mochi rests, or during your sleep hours, a heart lasts 4 hours."),
+            "While Clawd rests, or during your sleep hours, a heart lasts 4 hours."),
     }
 
     fun fade(context: Context): Fade {

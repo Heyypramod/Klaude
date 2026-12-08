@@ -22,9 +22,8 @@ import com.klaude.env.EnvStore
 import com.klaude.pet.PetHost
 import com.klaude.security.SafeLog
 import com.klaude.sync.ClaudeSync
+import com.klaude.clawd.ClawdStage
 import com.mochi.android.CanvasRenderer
-import com.mochi.art.ClipLibrary
-import com.mochi.art.Detail
 import com.mochi.art.Fill
 import com.mochi.art.Ink
 import com.mochi.art.PathData
@@ -33,7 +32,6 @@ import com.mochi.engine.PetEvent
 import com.mochi.engine.RenderPlan
 import com.mochi.env.HeartsArt
 import com.mochi.env.SkyState
-import com.mochi.env.StageArt
 import com.mochi.env.Theme
 import java.time.Instant
 
@@ -41,7 +39,7 @@ class SquareWidget : UsageWidget()
 class LargeWidget : UsageWidget()
 
 /**
- * The home-screen widget (spec §13): provider and hearts, the large session percentage, Mochi
+ * The home-screen widget (spec §13): provider and hearts, the large session percentage, Clawd
  * standing on the session bar in front of a quiet sky, and the weekly meter. RemoteViews cannot
  * animate cheaply, so each update draws one still pose; updates are driven by events (a tap, new
  * data, music, a quota reset alarm) plus the system's 30-minute refresh and a 15-minute job.
@@ -100,7 +98,7 @@ open class UsageWidget : AppWidgetProvider() {
             listOf(UsageWidget::class.java, SquareWidget::class.java, LargeWidget::class.java)
                 .flatMap { manager.getAppWidgetIds(ComponentName(context, it)).toList() }
 
-        /** Reads the current state, feeds [event] to Mochi and redraws every placed widget. Blocking. */
+        /** Reads the current state, feeds [event] to Clawd and redraws every placed widget. Blocking. */
         internal fun refresh(context: Context, event: PetEvent = PetEvent.QuotaChanged): Frame? {
             val app = context.applicationContext
             val manager = AppWidgetManager.getInstance(app) ?: return null
@@ -174,13 +172,13 @@ open class UsageWidget : AppWidgetProvider() {
             setViewVisibility(R.id.widget_quotas, if (m.disconnected) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.hearts, if (frame.plan == null) View.GONE else View.VISIBLE)
             setContentDescription(R.id.hearts, HeartsArt.describe(frame.hearts))
-            setContentDescription(R.id.stage, "Mochi, ${HeartsArt.describe(frame.hearts)}" + if (interactive) ". Tap to pet." else "")
+            setContentDescription(R.id.stage, "Clawd, ${HeartsArt.describe(frame.hearts)}" + if (interactive) ". Tap to pet." else "")
 
             val size = sizes(layout, widthDp, heightDp)
             val density = context.resources.displayMetrics.density
             val dual = mode == Prefs.ThemeMode.SYSTEM && Build.VERSION.SDK_INT >= 31
             val themes = if (dual) listOf(Theme.LIGHT, Theme.DARK) else listOf(Prefs.theme(context, mode))
-            val stage = themes.map { t -> frame.plan?.let { stage(size.first, size.second, density, it, frame, t) } }
+            val stage = themes.map { t -> frame.plan?.let { stage(context, size.first, size.second, density, it, frame, t) } }
             val hearts = themes.map { t -> hearts(size.third, density, frame.hearts, t) }
             val meter = themes.map { t -> meter(density, m.weeklyFraction, m.stale, t) }
             if (dual && Build.VERSION.SDK_INT >= 31) {
@@ -225,14 +223,13 @@ open class UsageWidget : AppWidgetProvider() {
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { CanvasRenderer.draw(Canvas(it), rec.build()) }
         }
 
-        private fun stage(wDp: Int, hDp: Int, density: Float, plan: RenderPlan, frame: Frame, theme: Theme): Bitmap {
+        private fun stage(context: Context, wDp: Int, hDp: Int, density: Float, plan: RenderPlan, frame: Frame, theme: Theme): Bitmap {
             val s = scale(wDp, density)
             val w = (wDp * s).toInt(); val h = (hDp * s).toInt()
-            val pose = ClipLibrary.art(plan.clip).keyMoment
             val drift = (frame.now.epochSecond % 3600) / 60f
-            return render(w, h) { rec ->
-                StageArt.draw(rec, w.toFloat(), h.toFloat(), plan, pose, frame.sky, frame.model.sessionFraction, theme,
-                    stale = frame.model.stale, time = drift, detail = if (hDp < 48) Detail.SMALL else Detail.FULL)
+            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                ClawdStage.draw(context, Canvas(it), w.toFloat(), h.toFloat(), plan, frame.sky, frame.model.sessionFraction, theme,
+                    stale = frame.model.stale, time = drift, rich = hDp >= 48)
             }
         }
 

@@ -52,7 +52,7 @@ a logcat -c
 # Synthetic, test-only usage so the screens have something to show.
 a shell am instrument -w -e seed true com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r' | tee -a captures/instrumentation-report.txt
 
-# The emulator runner disables animations; turn them back on so Mochi moves.
+# The emulator runner disables animations; turn them back on so Clawd moves.
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do a shell settings put global "$s" 1; done
 density=$(a shell wm density | tr -d '\r' | awk '{print $NF}' | tail -1); density=${density:-160}
 size=$(a shell wm size | tr -d '\r' | awk '{print $NF}' | tail -1)
@@ -92,7 +92,7 @@ open_screen() { a shell am start -W -n com.klaude/.MainActivity --es screen "$1"
 memmon=$!
 timeout 900 adb logcat -v time > captures/logcat-stream.txt 2>&1 &
 
-# 1. Screens that need no tap on Mochi.
+# 1. Screens that need no tap on Clawd.
 a shell cmd uimode night no
 a shell am force-stop com.klaude
 a shell am start -W -n com.klaude/.MainActivity > /dev/null; sleep 2; shot onboarding
@@ -116,7 +116,7 @@ else
   echo "pin dialog: button not found"
 fi
 
-# 3. Interaction with Mochi in the app. The seed left a rising session, so Mochi is roaming.
+# 3. Interaction with Clawd in the app. The seed left a rising session, so Clawd is roaming.
 open_screen OVERVIEW 4; shot app-overview-light
 sleep 9; shot app-overview-roam-2
 sleep 9; shot app-overview-roam-3

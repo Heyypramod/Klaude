@@ -226,7 +226,7 @@ class VaultTestRunner : Instrumentation() {
         for ((state, setup) in states) {
             setup()
             val frame = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
-            // One import shows no change in usage, so Mochi sleeps instead of following the fill.
+            // One import shows no change in usage, so Clawd sleeps instead of following the fill.
             if (state == "fresh") check(frame.plan?.activity == com.mochi.engine.Activity.SLEEP && frame.plan?.using == false) { "${frame.plan}" }
             if (state != "nodata") check(frame.model.freshness == if (state == "stale") Freshness.STALE else Freshness.FRESH) { "$state: ${frame.model.freshness}" }
             else check(frame.model.freshness == Freshness.UNAVAILABLE && frame.model.sessionPercent == "–")
@@ -250,7 +250,7 @@ class VaultTestRunner : Instrumentation() {
             }
             if (state == "rain") context.getSharedPreferences("klaude_env", Context.MODE_PRIVATE).edit().clear().commit()
         }
-        // Usage rising between two imports: Mochi wakes and roams the platform.
+        // Usage rising between two imports: Clawd wakes and roams the platform.
         PetHost.clear(context)
         check(Prefs.of(context).edit().putString("provider", "CLAUDE").commit())
         QuotaImport.save(context, claudeFile(now.minus(Duration.ofMinutes(10)), 55, now.epochSecond + 8040, 38, now.epochSecond + 288000))
@@ -316,7 +316,7 @@ class VaultTestRunner : Instrumentation() {
         check(EnvStore.sky(context).located)
     }
 
-    // ---- Mochi ---------------------------------------------------------------------------------
+    // ---- Clawd ---------------------------------------------------------------------------------
 
     private fun happiness(context: Context) {
         connect(context)
@@ -533,7 +533,7 @@ class VaultTestRunner : Instrumentation() {
         val now = Instant.now()
         check(Prefs.of(context).edit().putString("provider", "CLAUDE").commit())
         EnvStore.setManual(context, GeoPoint(51.5, -0.1))
-        // Two captures with the session rising, so Mochi is awake and roaming for the screenshots.
+        // Two captures with the session rising, so Clawd is awake and roaming for the screenshots.
         QuotaImport.save(context, claudeFile(now.minus(Duration.ofMinutes(15)), 55, now.epochSecond + 8040, 38, now.epochSecond + 288000))
         PetHost.send(context, PetEvent.QuotaChanged, now.minusSeconds(60))
         QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
