@@ -24,9 +24,6 @@ import com.klaude.security.SafeLog
 import com.klaude.sync.ClaudeSync
 import com.klaude.clawd.ClawdStage
 import com.mochi.android.CanvasRenderer
-import com.mochi.art.Fill
-import com.mochi.art.Ink
-import com.mochi.art.PathData
 import com.mochi.art.Recorder
 import com.mochi.engine.PetEvent
 import com.mochi.engine.RenderPlan
@@ -91,7 +88,7 @@ open class UsageWidget : AppWidgetProvider() {
         private const val MAX_WAIT_MS = 8_000L
         private const val MAX_BITMAP_W = 900f
 
-        private val TEXT = intArrayOf(R.id.widget_status, R.id.session_percent, R.id.session_label, R.id.weekly_percent)
+        private val TEXT = intArrayOf(R.id.session_percent, R.id.session_label, R.id.weekly_percent)
         private val META = intArrayOf(R.id.session_reset, R.id.weekly_label, R.id.weekly_reset, R.id.widget_updated)
 
         internal fun allIds(context: Context, manager: AppWidgetManager) =
@@ -186,16 +183,19 @@ open class UsageWidget : AppWidgetProvider() {
                 setIcon(R.id.stage, "setImageIcon", icon(stage[0]), icon(stage[1]))
                 setIcon(R.id.hearts, "setImageIcon", icon(hearts[0]), icon(hearts[1]))
                 setIcon(R.id.weekly_meter, "setImageIcon", icon(meter[0]), icon(meter[1]))
-                for (id in TEXT) setColorInt(id, "setTextColor", Theme.LIGHT.text, Theme.DARK.text)
-                for (id in META) setColorInt(id, "setTextColor", Theme.LIGHT.subtext, Theme.DARK.subtext)
+                for (id in TEXT) setColorInt(id, "setTextColor", GlassArt.LIGHT.label, GlassArt.DARK.label)
+                for (id in META) setColorInt(id, "setTextColor", GlassArt.LIGHT.secondary, GlassArt.DARK.secondary)
+                setColorInt(R.id.widget_status, "setTextColor", GlassArt.LIGHT.accent, GlassArt.DARK.accent)
                 setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background)
             } else {
                 val t = themes.single()
                 setImageViewBitmap(R.id.stage, stage[0])
                 setImageViewBitmap(R.id.hearts, hearts[0])
                 setImageViewBitmap(R.id.weekly_meter, meter[0])
-                for (id in TEXT) setTextColor(id, t.text)
-                for (id in META) setTextColor(id, t.subtext)
+                val p = ClawdStage.palette(t)
+                for (id in TEXT) setTextColor(id, p.label)
+                for (id in META) setTextColor(id, p.secondary)
+                setTextColor(R.id.widget_status, p.accent)
                 setInt(R.id.widget_root, "setBackgroundResource",
                     if (t == Theme.DARK) R.drawable.widget_background_dark else R.drawable.widget_background_light)
             }
@@ -228,28 +228,19 @@ open class UsageWidget : AppWidgetProvider() {
             val w = (wDp * s).toInt(); val h = (hDp * s).toInt()
             val drift = (frame.now.epochSecond % 3600) / 60f
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-                ClawdStage.draw(context, Canvas(it), w.toFloat(), h.toFloat(), plan, frame.sky, frame.model.sessionFraction, theme,
+                ClawdStage.draw(Canvas(it), w.toFloat(), h.toFloat(), plan, frame.sky, frame.model.sessionFraction, theme,
                     stale = frame.model.stale, time = drift, rich = hDp >= 48)
             }
         }
 
         private fun hearts(wDp: Int, density: Float, hearts: Float, theme: Theme): Bitmap {
             val w = (wDp * density).toInt(); val h = (wDp * density * 0.3f).toInt().coerceAtLeast(1)
-            return render(w, h) { rec -> HeartsArt.draw(rec, w.toFloat(), h.toFloat(), hearts, theme) }
+            return render(w, h) { rec -> GlassArt.hearts(rec, w.toFloat(), h.toFloat(), ClawdStage.palette(theme), hearts) }
         }
 
         private fun meter(density: Float, fraction: Float?, stale: Boolean, theme: Theme): Bitmap {
-            val w = (160 * density).toInt(); val h = (8 * density).toInt().coerceAtLeast(2)
-            return render(w, h) { rec ->
-                val r = h / 2f
-                rec.draw(PathData.roundRect(0f, 0f, w.toFloat(), h.toFloat(), r), Ink.solid(theme.track))
-                if (fraction != null && fraction > 0f) {
-                    val x = (w * fraction.coerceIn(0f, 1f)).coerceAtLeast(h.toFloat())
-                    val end = if (fraction >= 0.9f) theme.warn else theme.fillEnd
-                    rec.draw(PathData.roundRect(0f, 0f, x, h.toFloat(), r),
-                        Ink(Fill.Linear(0f, 0f, x, 0f, intArrayOf(theme.fill, end), floatArrayOf(0f, 1f)), alpha = if (stale) 0.45f else 1f))
-                }
-            }
+            val w = (160 * density).toInt(); val h = (10 * density).toInt().coerceAtLeast(2)
+            return render(w, h) { rec -> GlassArt.meter(rec, w.toFloat(), h.toFloat(), ClawdStage.palette(theme), fraction, stale) }
         }
     }
 }

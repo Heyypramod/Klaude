@@ -330,7 +330,7 @@ class MainActivity : Activity() {
         row("Sleep hours", "%02d:00 – %02d:00. Clawd rests: a heart lasts 4 hours.".format(start, end), ::pickSleepHours)
         option("Reduced motion", "Hold still poses instead of animating.", "reducedMotion", false, Screen.SETTINGS)
         option("Quiet mode", "Only reactions you start yourself.", "quiet", false, Screen.SETTINGS)
-        option("I'm listening to music", "Clawd breaks out the maracas until you turn this off.", "music", false, Screen.SETTINGS)
+        option("I'm listening to music", "Clawd dances until you turn this off.", "music", false, Screen.SETTINGS)
         if (MusicState.available(this)) {
             val musicOn = MusicState.enabled(this)
             row("Music detection", if (musicOn) "On. Klaude sees only whether something is playing." else
