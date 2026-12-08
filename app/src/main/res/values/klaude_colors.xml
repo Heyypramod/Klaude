@@ -15,8 +15,5 @@
     <color name="klaude_pressed">#E5E5EA</color>
     <color name="klaude_meter_track">#E5E5EA</color>
     <color name="klaude_meter_fill">#D97757</color>
-    <color name="widget_card">#FFFFFF</color>
-    <color name="widget_stroke">#E5E5EA</color>
-    <color name="widget_card_top">#FFFFFF</color>
     <color name="klaude_icon_background">#FAEFE4</color>
 </resources>

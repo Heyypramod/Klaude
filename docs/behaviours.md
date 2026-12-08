@@ -2,6 +2,8 @@
 
 Every state Mochi can show, generated from `mochi/core/.../engine/Clips.kt`. The right-hand column is what makes `PetEngine` choose each one. Reactions are combined by priority: user 100 > ritual 90 > quota 60 > music 50 > coding 45 > greeting 40 > weather 30 > idle activity 20 > baseline. Weekend only changes the choices; it is not a separate state.
 
+> Klaude itself no longer reacts to music, so the engine's music states below are never triggered in the app.
+
 **Awake or asleep is decided by your usage.** While your session percentage is not changing, Mochi sleeps, day or night. When a newer import shows it rising, Mochi wakes and roams the platform, picking a new spot and a way of getting there (walk, explore, hop, a curious look or a pause) every 8 seconds. That lasts for the time between the two imports plus 20 minutes, and then Mochi falls asleep where the walk ended. Mochi's position no longer follows the end of the usage fill. A tap wakes Mochi for 5 minutes. Night (22:00–06:00) is always sleep unless you tap.
 
 The 16 moods (neutral, happy, loved, excited, curious, surprised, focused, chill, sleepy, asleep, concerned, grumpy, shy, missing, sad, celebrate) colour any of these. They come from the clip, the hearts and the time of day.

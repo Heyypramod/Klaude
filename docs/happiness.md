@@ -8,7 +8,6 @@ Mochi has three hearts, shown with fractional fill and shown at the top right of
 | Play (double tap) | +½ | 15 min |
 | Hug | +½ | 15 min |
 | Coffee (the first tap of the morning) | +¼ | 4 h |
-| Music playing | +¼ | 1 h |
 | Coming back after 12 h or more | +½ | 12 h |
 
 **Fading** follows what you and Mochi are doing:

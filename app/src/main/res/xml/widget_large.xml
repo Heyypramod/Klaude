@@ -6,4 +6,9 @@
     android:targetCellHeight="4"
     android:updatePeriodMillis="1800000"
     android:resizeMode="horizontal|vertical"
+    android:description="@string/widget_description_large"
+    android:previewLayout="@layout/widget_preview_large"
+    android:previewImage="@drawable/ic_launcher_clawd"
+    android:configure="com.klaude.widget.WidgetConfigureActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

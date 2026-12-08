@@ -6,7 +6,7 @@
 | Claude sign-in (claude.ai session cookies, or an OAuth token you pasted) | Same encrypted vault, entry `credential`. The sign-in page's cookies are removed from the WebView once captured | Sent only to Anthropic (claude.ai, api.anthropic.com) to read your usage |
 | Plan name ("Pro", "Max 20x") | Private SharedPreferences | No |
 | Nothing (public request) | — | status.claude.com is asked for the service status; no account data is sent |
-| Settings, pet state, cached rounded location and weather, music on/off | Private SharedPreferences | No (backup is disabled) |
+| Settings, pet state, cached rounded location and weather | Private SharedPreferences | No (backup is disabled) |
 | Rounded location (0.1°) | — | Sent to Open-Meteo for weather. In IP mode, ipapi.co sees your IP address |
 
 **Credentials:**
@@ -21,11 +21,8 @@
 - `ACCESS_COARSE_LOCATION`, optional and asked for only in Approximate mode.
 - No microphone, no fine location. CI fails the build if any other permission appears.
 
-**Music:**
-- Android shares media-session playback state only with apps the user enables under Notification access, so that is the opt-in.
-- Klaude reads only "playing" or "not playing". It does not read titles or notification contents.
-- You can also turn on "I'm listening to music" by hand.
+**No notification access.** Klaude does not react to music and declares no notification-listener service; CI fails the build if one appears.
 
-**Wipe:** "Disconnect / Wipe Data" deletes the vault and its key, settings, pet state, location and weather cache, and music state. It also cancels the background job.
+**Wipe:** "Disconnect / Wipe Data" deletes the vault and its key, settings, pet state, location and weather cache (and music state left by an older build). It also cancels the background job.
 
 **Tests:** device tests `liveSignInEncryptedAndSignOutClears`, `credentialsNeverReachWidgetOrLogs`, `widgetBoundaryAndPermissions` and `disconnectWipesLocalData`.

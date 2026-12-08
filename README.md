@@ -6,7 +6,7 @@ An Android home-screen widget for your real **Claude** usage limits, with **Claw
 - **Session:** a large session percentage, with the window's real name and reset countdown. Claude's short window is its **5-hour session**, never called "daily".
 - **Live Claude usage:** sign in to Claude in the app and the numbers refresh by themselves: every 15 minutes in the background and every minute while Klaude is open, straight from Anthropic with no server in between. Per-model weekly limits (such as Fable) and Claude service incidents are shown too.
 - **Clawd follows your work:** while your session usage is not changing, Clawd sleeps. When it rises, Clawd wakes and roams the platform. Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Clawd rests or during your sleep hours.
-- **Reactions:** taps, hugs, music, rain, nearing the limit and quota resets play ClawdMoji animations: sunglasses, a heart, maracas, rain, fire, cake and more.
+- **Reactions:** taps, hugs, rain, nearing the limit and quota resets play ClawdMoji animations: sunglasses, a heart, rain, fire, cake and more.
 - **Stage:** Clawd on the session bar, in front of a quiet sky with the real sun, moon and weather when you choose a location.
 - **Weekly:** the weekly percentage, meter and reset countdown.
 - **States:** clearly marked **stale** (with its age) or **no data**. Klaude never shows example numbers.
@@ -15,16 +15,9 @@ An Android home-screen widget for your real **Claude** usage limits, with **Claw
 
 Tap Clawd on the widget to pet him. In the app he is animated and responds to taps, double taps, strokes and long presses, plus Pet, Play and Hug buttons. Below them, a scrolling row of "ClawdMoji moves" plays any of his 20 ClawdMoji animations (Mariachi, Surf, Deal with it, Detective and more). ClawdMoji has no coffee, can or laptop art, so there are no Coffee, Diet Coke or Focus buttons.
 
-## Two builds
+## Widget design: Material You
 
-| | **Klaude** | **Klaude Lite** |
-|---|---|---|
-| Live Claude sign-in, widgets, Clawd, hearts, sky, file import | ✓ | ✓ |
-| Automatic music detection (Clawd breaks out the maracas when music plays) | ✓, needs notification access | — (use the "I'm listening to music" switch) |
-| Package | `com.klaude` | `com.klaude.lite` (can be installed next to Klaude) |
-| Google Play Protect | May block a sideloaded install, because the app can ask for notification access | Not expected to be blocked for that reason |
-
-Klaude only uses notification access to see whether something is playing; it never reads notifications or titles. If Play Protect blocks Klaude, install Klaude Lite. Build Lite with `./gradlew -Pklaude.lite=true :app:assembleDebug`. CI builds both (`klaude-debug-apk` and `klaude-lite-debug-apk`).
+The three widgets (wide 4×2, square 2×2, large 4×4) use Material 3 colour roles. On Android 12+ they take your wallpaper's dynamic colours and the launcher's corner radii; before that they use Klaude's own coral Material 3 scheme. The System theme follows dark mode by itself; Light and Dark fix it. Long-press a placed widget and choose its settings to change its appearance.
 
 ## Get your usage onto the widget
 

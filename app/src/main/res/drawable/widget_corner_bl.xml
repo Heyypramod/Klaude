@@ -1,0 +1,5 @@
+<!-- A corner of the picture tile in the card's colour: a square less a quarter circle. Sized to the inner radius. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="12dp" android:height="12dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="@color/widget_background" android:pathData="M0,100 L0,0 A100,100 0 0,0 100,100 Z" />
+</vector>

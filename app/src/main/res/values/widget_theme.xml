@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widget's colour tokens (like GlanceTheme.colors). Light here, dark in values-night, so the
+         "System" theme follows dark mode by itself. -->
+    <color name="widget_background">@color/m3_light_widget_background</color>
+    <color name="widget_on_surface">@color/m3_light_on_surface</color>
+    <color name="widget_on_surface_variant">@color/m3_light_on_surface_variant</color>
+    <color name="widget_primary">@color/m3_light_primary</color>
+    <color name="widget_primary_container">@color/m3_light_primary_container</color>
+    <color name="widget_on_primary_container">@color/m3_light_on_primary_container</color>
+    <color name="widget_secondary">@color/m3_light_secondary</color>
+    <color name="widget_tertiary">@color/m3_light_tertiary</color>
+</resources>

@@ -4,12 +4,14 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.app.job.JobScheduler
 import android.content.Context
+import android.os.Build
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import android.widget.TextView
 import com.klaude.Prefs
 import com.klaude.QuotaImport
@@ -27,7 +29,6 @@ import com.klaude.usage.QuotaWindow
 import com.klaude.usage.Redact
 import com.klaude.usage.UsageSnapshot
 import com.klaude.usage.WindowLabels
-import com.klaude.widget.GlassArt
 import com.klaude.widget.UsageWidget
 import com.klaude.widget.WidgetClock
 import com.klaude.widget.WidgetModel
@@ -248,6 +249,25 @@ class VaultTestRunner : Instrumentation() {
                     "wide-system-${if (night) "dark" else "light"}-$state")
             }
             if (state == "rain") context.getSharedPreferences("klaude_env", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        // The widget picker's previews (previewLayout): they must inflate as RemoteViews and show no numbers.
+        onMain {
+            for ((name, layout, w, h) in listOf(Quad("wide", R.layout.widget_preview_wide, 318, 158),
+                    Quad("square", R.layout.widget_preview_square, 158, 158), Quad("large", R.layout.widget_preview_large, 318, 318)))
+                for (night in listOf(false, true)) {
+                    val config = android.content.res.Configuration(context.resources.configuration)
+                    config.uiMode = (config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                        (if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+                    config.densityDpi = 420
+                    val themed = context.createConfigurationContext(config)
+                    val view = RemoteViews(context.packageName, layout).apply(themed, FrameLayout(themed))
+                    val d = themed.resources.displayMetrics.density
+                    view.measure(View.MeasureSpec.makeMeasureSpec((w * d).toInt(), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec((h * d).toInt(), View.MeasureSpec.EXACTLY))
+                    view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+                    check(texts(view).none { "%" in it }) { "A percentage in the $name preview: ${texts(view)}" }
+                    save(context, view, "picker-$name-${if (night) "dark" else "light"}")
+                }
         }
         // Usage rising between two imports: Clawd wakes and roams the platform.
         PetHost.clear(context)
@@ -485,12 +505,24 @@ class VaultTestRunner : Instrumentation() {
         val frame = UsageWidget.frame(context, PetEvent.Tick, now)
         onMain {
             // Rendered against the opposite system mode: the colours must follow the setting.
+            fun color(res: Int) = context.getColor(res)
             val light = render(context, "wide", Prefs.ThemeMode.LIGHT, true, frame)
-            check(light.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == GlassArt.LIGHT.label)
-            check(light.findViewById<TextView>(R.id.session_reset)!!.currentTextColor == GlassArt.LIGHT.secondary)
+            check(light.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == color(R.color.m3_light_on_surface))
+            check(light.findViewById<TextView>(R.id.session_reset)!!.currentTextColor == color(R.color.m3_light_on_surface_variant))
             val dark = render(context, "wide", Prefs.ThemeMode.DARK, false, frame)
-            check(dark.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == GlassArt.DARK.label)
-            check(dark.findViewById<TextView>(R.id.session_reset)!!.currentTextColor == GlassArt.DARK.secondary)
+            check(dark.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == color(R.color.m3_dark_on_surface))
+            check(dark.findViewById<TextView>(R.id.session_reset)!!.currentTextColor == color(R.color.m3_dark_on_surface_variant))
+            // System follows the mode it is rendered in, through the layout's own colour tokens.
+            for ((night, onSurface) in listOf(false to R.color.m3_light_on_surface, true to R.color.m3_dark_on_surface)) {
+                val v = render(context, "wide", Prefs.ThemeMode.SYSTEM, night, frame)
+                check(v.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == color(onSurface)) { "System, night=$night" }
+            }
+        }
+        // Material You: on Android 12+ the scheme is the wallpaper's dynamic palette.
+        if (Build.VERSION.SDK_INT >= 31) {
+            check(context.getColor(R.color.m3_light_primary) == context.getColor(android.R.color.system_accent1_600))
+            check(context.getColor(R.color.m3_dark_widget_background) == context.getColor(android.R.color.system_neutral1_900))
+            check(UsageWidget.scheme(context, Theme.LIGHT).session == context.getColor(android.R.color.system_accent1_600))
         }
     }
 
@@ -520,3 +552,5 @@ class VaultTestRunner : Instrumentation() {
 
     private fun keys() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 }
+
+private data class Quad(val name: String, val layout: Int, val w: Int, val h: Int)

@@ -194,7 +194,7 @@ montage captures/pose-*.png -tile 4x -geometry +8+8 -background '#8a8a8a' captur
 montage captures/before-*.png -tile 3x -geometry +12+12 -background '#8a8a8a' captures/sheet-before.png
 
 # Compressed review copies in the job log (base64 JPEG between markers), for reviewers without artifact access.
-for f in app-overview-move-mariachi app-overview-move-love recording-sheet app-overview-roam-2 app-overview-roam-3 app-overview-play app-settings-4 sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
+for f in picker-wide-light picker-wide-dark picker-square-light picker-large-dark app-overview-move-mariachi app-overview-move-love recording-sheet app-overview-roam-2 app-overview-roam-3 app-overview-play app-settings-4 sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
          app-overview-hug app-overview-dark app-preview-light app-preview-large app-preview-dark app-settings app-settings-2 \
          app-settings-3 app-pin pin-dialog home-screen-widget wide-system-light wide-system-dark hearts-1.75 hearts-0.5; do
   [ -s "captures/$f.png" ] || continue

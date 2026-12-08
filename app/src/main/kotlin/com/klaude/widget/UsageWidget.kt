@@ -89,7 +89,6 @@ open class UsageWidget : AppWidgetProvider() {
         private const val MAX_BITMAP_W = 900f
 
         private val TEXT = intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent, R.id.session_label, R.id.weekly_label)
-        private val META = intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.widget_updated)
 
         internal fun allIds(context: Context, manager: AppWidgetManager) =
             listOf(UsageWidget::class.java, SquareWidget::class.java, LargeWidget::class.java)
@@ -151,8 +150,8 @@ open class UsageWidget : AppWidgetProvider() {
 
         /**
          * Builds the widget for a layout and size in dp. Used for placed widgets, the in-app preview and
-         * the test captures. With the System theme on Android 12+, both light and dark versions are
-         * attached and the launcher picks one; otherwise the resolved theme is drawn.
+         * the test captures. Colours are Material 3 tokens: dynamic (wallpaper) on Android 12+, Klaude's
+         * scheme before; the System theme follows dark mode, Light and Dark fix it.
          */
         internal fun views(
             context: Context, layout: Int, widthDp: Int, heightDp: Int, frame: Frame,
@@ -173,53 +172,68 @@ open class UsageWidget : AppWidgetProvider() {
             setContentDescription(R.id.hearts, HeartsArt.describe(frame.hearts))
             setContentDescription(R.id.stage, "Clawd, ${HeartsArt.describe(frame.hearts)}" + if (interactive) ". Tap to pet." else "")
 
-            val size = sizes(layout, widthDp, heightDp)
             val density = context.resources.displayMetrics.density
+            val (pad, inner) = radii(context)
+            val size = sizes(layout, widthDp, heightDp, pad.toInt())
             val square = layout == R.layout.widget_square
-            // The picture tile stays square beside the text in the wide widget (Android 12+ can set its width).
-            if (layout == R.layout.usage_widget && Build.VERSION.SDK_INT >= 31)
-                setViewLayoutWidth(R.id.tile, size.first.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
-            val dual = mode == Prefs.ThemeMode.SYSTEM && Build.VERSION.SDK_INT >= 31
-            val themes = if (dual) listOf(Theme.LIGHT, Theme.DARK) else listOf(Prefs.theme(context, mode))
-            val stage = stage(context, size.first, size.second, density, frame)
-            val hearts = themes.map { t -> hearts(size.third, density, frame.hearts, t) }
-            val barW = if (square) 3 else 4; val barH = if (square) 16 else 36
-            val sessionBar = themes.map { t -> bar(barW, barH, density, m.sessionFraction, m.stale, t, weekly = false) }
-            val weeklyBar = themes.map { t -> bar(barW, barH, density, m.weeklyFraction, m.stale, t, weekly = true) }
-            val text = if (square) intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent) else TEXT
-            val meta = if (square) intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.session_label, R.id.weekly_label) else META
-            setImageViewBitmap(R.id.stage, stage)
-            // The tile's corners are concentric with the widget's: its radius is the widget's corner radius
-            // minus the padding between them, so the two curves stay parallel.
-            val inner = tileRadius(context, layout)
-            if (Build.VERSION.SDK_INT >= 31) for (id in CORNERS) {
-                setViewLayoutWidth(id, inner, android.util.TypedValue.COMPLEX_UNIT_DIP)
-                setViewLayoutHeight(id, inner, android.util.TypedValue.COMPLEX_UNIT_DIP)
+            if (Build.VERSION.SDK_INT >= 31) {
+                // Material 3: padding = background radius − inner radius, so the picture tile's corners are
+                // concentric with the card's. Android 12+ launchers choose both radii.
+                val padPx = (pad * density).toInt()
+                setViewPadding(R.id.usage, padPx, padPx, padPx, padPx)
+                for (id in CORNERS) {
+                    setViewLayoutWidth(id, inner, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(id, inner, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                }
+                // The picture tile stays square beside the text in the wide widget.
+                if (layout == R.layout.usage_widget)
+                    setViewLayoutWidth(R.id.tile, size.first.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
             }
-            val corners = themes.map { t -> corners(inner, density, ClawdStage.palette(t).card) }
-            if (dual && Build.VERSION.SDK_INT >= 31) {
-                fun icon(b: Bitmap?) = b?.let { Icon.createWithBitmap(it) }
+            // Bitmaps (bars, hearts) are drawn in the Material 3 scheme; with the System theme on Android 12+
+            // a light and a dark copy go to the launcher, which shows the one for the current mode.
+            val follow = mode == Prefs.ThemeMode.SYSTEM
+            val dual = follow && Build.VERSION.SDK_INT >= 31
+            val themes = if (dual) listOf(Theme.LIGHT, Theme.DARK) else listOf(Prefs.theme(context, mode))
+            val schemes = themes.map { scheme(context, it) }
+            setImageViewBitmap(R.id.stage, stage(context, size.first, size.second, density, frame))
+            val hearts = schemes.map { hearts(size.third, density, frame.hearts, it) }
+            val barW = if (square) 3 else 4; val barH = if (square) 16 else 36
+            val sessionBar = schemes.map { bar(barW, barH, density, m.sessionFraction, m.stale, it, it.session) }
+            val weeklyBar = schemes.map { bar(barW, barH, density, m.weeklyFraction, m.stale, it, it.weekly) }
+            if (dual) {
+                fun icon(b: Bitmap) = Icon.createWithBitmap(b)
                 setIcon(R.id.hearts, "setImageIcon", icon(hearts[0]), icon(hearts[1]))
                 setIcon(R.id.session_meter, "setImageIcon", icon(sessionBar[0]), icon(sessionBar[1]))
                 setIcon(R.id.weekly_meter, "setImageIcon", icon(weeklyBar[0]), icon(weeklyBar[1]))
-                for ((k, id) in CORNERS.withIndex()) setIcon(id, "setImageIcon", icon(corners[0][k]), icon(corners[1][k]))
-                for (id in text) setColorInt(id, "setTextColor", GlassArt.LIGHT.label, GlassArt.DARK.label)
-                for (id in meta) setColorInt(id, "setTextColor", GlassArt.LIGHT.secondary, GlassArt.DARK.secondary)
-                setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background)
             } else {
-                val t = themes.single()
                 setImageViewBitmap(R.id.hearts, hearts[0])
                 setImageViewBitmap(R.id.session_meter, sessionBar[0])
                 setImageViewBitmap(R.id.weekly_meter, weeklyBar[0])
-                for ((k, id) in CORNERS.withIndex()) setImageViewBitmap(id, corners[0][k])
-                val p = ClawdStage.palette(t)
-                for (id in text) setTextColor(id, p.label)
-                for (id in meta) setTextColor(id, p.secondary)
-                setInt(R.id.widget_root, "setBackgroundResource",
-                    if (t == Theme.DARK) R.drawable.widget_background_dark else R.drawable.widget_background_light)
             }
-            // On the square widget "Updated …" sits on a dark chip over the picture.
-            if (square) setTextColor(R.id.widget_updated, 0xFFFFFFFF.toInt())
+            // Card, text and tile corners use the colour tokens straight from resources. With the System theme
+            // the layout's own tokens already follow dark mode (and the wallpaper on Android 12+). A fixed
+            // Light or Dark theme points them at that half of the scheme.
+            if (!follow) {
+                val dark = themes.single() == Theme.DARK
+                setInt(android.R.id.background, "setBackgroundResource",
+                    if (dark) R.drawable.widget_background_dark else R.drawable.widget_background_light)
+                val text = if (square) intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent) else TEXT
+                val meta = if (square) intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.session_label, R.id.weekly_label)
+                    else intArrayOf(R.id.session_reset, R.id.weekly_reset)
+                val onSurface = if (dark) R.color.m3_dark_on_surface else R.color.m3_light_on_surface
+                val onSurfaceVariant = if (dark) R.color.m3_dark_on_surface_variant else R.color.m3_light_on_surface_variant
+                val card = if (dark) R.color.m3_dark_widget_background else R.color.m3_light_widget_background
+                fun color(id: Int, res: Int) = if (Build.VERSION.SDK_INT >= 31) setColorStateList(id, "setTextColor", res)
+                    else setTextColor(id, context.getColor(res))
+                for (id in text) color(id, onSurface)
+                for (id in meta) color(id, onSurfaceVariant)
+                if (square) {
+                    setInt(R.id.widget_updated, "setBackgroundResource", if (dark) R.drawable.widget_chip_dark else R.drawable.widget_chip_light)
+                    color(R.id.widget_updated, if (dark) R.color.m3_dark_on_primary_container else R.color.m3_light_on_primary_container)
+                } else color(R.id.widget_updated, if (dark) R.color.m3_dark_secondary else R.color.m3_light_secondary)
+                for (id in CORNERS) if (Build.VERSION.SDK_INT >= 31) setColorStateList(id, "setImageTintList", card)
+                    else setInt(id, "setColorFilter", context.getColor(card))
+            }
             if (interactive) {
                 setOnClickPendingIntent(R.id.usage, PendingIntent.getActivity(context, 0,
                     Intent(context, MainActivity::class.java).putExtra("overview", true),
@@ -231,37 +245,44 @@ open class UsageWidget : AppWidgetProvider() {
 
         private val CORNERS = intArrayOf(R.id.corner_tl, R.id.corner_tr, R.id.corner_bl, R.id.corner_br)
 
-        /** The tile's corner radius in dp: the widget's corner radius less the layout's padding. */
-        private fun tileRadius(context: Context, layout: Int): Float {
-            val pad = when (layout) { R.layout.widget_square -> 10f; R.layout.widget_large -> 14f; else -> 12f }
-            // Before Android 12 the layouts fix the corner pieces' size for the 22 dp background radius.
-            if (Build.VERSION.SDK_INT < 31) return 22f - pad
-            val outer = context.resources.getDimension(android.R.dimen.system_app_widget_background_radius) /
-                context.resources.displayMetrics.density
-            return (outer - pad).coerceAtLeast(6f)
+        /**
+         * The widget's Material 3 colour scheme for one appearance, read from resources: the wallpaper's
+         * dynamic colours on Android 12+, Klaude's own scheme before (widget_colors.xml in res/values and res/values-v31).
+         * Session bar = primary, weekly bar = tertiary, the 90% warning = error.
+         */
+        internal fun scheme(context: Context, theme: Theme): GlassArt.Palette {
+            val dark = theme == Theme.DARK
+            fun c(light: Int, night: Int) = context.getColor(if (dark) night else light)
+            val primary = c(R.color.m3_light_primary, R.color.m3_dark_primary)
+            val outline = c(R.color.m3_light_outline_variant, R.color.m3_dark_outline_variant)
+            return GlassArt.Palette(
+                dark = dark,
+                label = c(R.color.m3_light_on_surface, R.color.m3_dark_on_surface),
+                secondary = c(R.color.m3_light_on_surface_variant, R.color.m3_dark_on_surface_variant),
+                accent = primary, session = primary,
+                weekly = c(R.color.m3_light_tertiary, R.color.m3_dark_tertiary),
+                warn = c(R.color.m3_light_error, R.color.m3_dark_error),
+                track0 = outline, track1 = outline,
+                heartEmpty = ClawdStage.palette(theme).heartEmpty, // hearts sit on the sky, not the card
+                card = c(R.color.m3_light_widget_background, R.color.m3_dark_widget_background),
+            )
         }
 
-        /** Four corner pieces in the card colour, each cut by a quarter circle of radius [rDp]. */
-        private fun corners(rDp: Float, density: Float, card: Int): List<Bitmap> {
-            val px = (rDp * density).toInt().coerceAtLeast(1)
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = card }
-            return listOf(0f to 0f, 1f to 0f, 0f to 1f, 1f to 1f).map { (cx, cy) ->
-                Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also {
-                    val p = px.toFloat()
-                    val outside = android.graphics.Path().apply { addRect(0f, 0f, p, p, android.graphics.Path.Direction.CW) }
-                    // The circle's centre sits at the corner piece's inner corner.
-                    val circle = android.graphics.Path().apply { addCircle((1 - cx) * p, (1 - cy) * p, p, android.graphics.Path.Direction.CW) }
-                    outside.op(circle, android.graphics.Path.Op.DIFFERENCE)
-                    Canvas(it).drawPath(outside, paint)
-                }
-            }
+        /** Card padding and picture-tile corner radius in dp, from the Material 3 widget radii. */
+        private fun radii(context: Context): Pair<Float, Float> {
+            val r = context.resources
+            val d = r.displayMetrics.density
+            val background = r.getDimension(R.dimen.app_widget_background_radius) / d
+            val inner = r.getDimension(R.dimen.app_widget_inner_radius) / d
+            val pad = (background - inner).coerceIn(6f, 16f)
+            return pad to (background - pad).coerceAtLeast(4f)
         }
 
         /** Picture tile width × height and hearts width, in dp, for a layout at a widget size. */
-        private fun sizes(layout: Int, w: Int, h: Int): Triple<Int, Int, Int> = when (layout) {
-            R.layout.widget_square -> Triple(w - 20, h - 20 - 52, 40)
-            R.layout.widget_large -> Triple(w - 28, h - 28 - 104, 58)
-            else -> (h - 24).coerceIn(72, 150).let { Triple(it, it, 46) }
+        private fun sizes(layout: Int, w: Int, h: Int, pad: Int): Triple<Int, Int, Int> = when (layout) {
+            R.layout.widget_square -> Triple(w - 2 * pad, h - 2 * pad - 52, 40)
+            R.layout.widget_large -> Triple(w - 2 * pad, h - 2 * pad - 104, 58)
+            else -> (h - 2 * pad).coerceIn(72, 150).let { Triple(it, it, 46) }
         }.let { (sw, sh, hw) -> Triple(sw.coerceAtLeast(60), sh.coerceAtLeast(48), hw) }
 
         private fun scale(widthDp: Int, density: Float) = minOf(density, MAX_BITMAP_W / widthDp)
@@ -282,15 +303,14 @@ open class UsageWidget : AppWidgetProvider() {
             }
         }
 
-        private fun hearts(wDp: Int, density: Float, hearts: Float, theme: Theme): Bitmap {
+        private fun hearts(wDp: Int, density: Float, hearts: Float, p: GlassArt.Palette): Bitmap {
             val w = (wDp * density).toInt(); val h = (wDp * density * 0.3f).toInt().coerceAtLeast(1)
-            return render(w, h) { rec -> GlassArt.hearts(rec, w.toFloat(), h.toFloat(), ClawdStage.palette(theme), hearts) }
+            return render(w, h) { rec -> GlassArt.hearts(rec, w.toFloat(), h.toFloat(), p, hearts) }
         }
 
-        private fun bar(wDp: Int, hDp: Int, density: Float, fraction: Float?, stale: Boolean, theme: Theme, weekly: Boolean): Bitmap {
+        private fun bar(wDp: Int, hDp: Int, density: Float, fraction: Float?, stale: Boolean, p: GlassArt.Palette, color: Int): Bitmap {
             val w = (wDp * density).toInt().coerceAtLeast(2); val h = (hDp * density).toInt().coerceAtLeast(4)
-            val p = ClawdStage.palette(theme)
-            return render(w, h) { rec -> GlassArt.bar(rec, w.toFloat(), h.toFloat(), p, if (weekly) p.weekly else p.session, fraction, stale) }
+            return render(w, h) { rec -> GlassArt.bar(rec, w.toFloat(), h.toFloat(), p, color, fraction, stale) }
         }
     }
 }

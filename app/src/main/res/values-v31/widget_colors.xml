@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material You: the same Material 3 roles from the system's wallpaper palette. The launcher resolves
+         these, so the widget follows a wallpaper change without Klaude doing anything. The error role has no
+         system palette and keeps Klaude's values. -->
+    <color name="m3_light_widget_background">@android:color/system_accent2_50</color>
+    <color name="m3_light_on_surface">@android:color/system_neutral1_900</color>
+    <color name="m3_light_on_surface_variant">@android:color/system_neutral2_700</color>
+    <color name="m3_light_primary">@android:color/system_accent1_600</color>
+    <color name="m3_light_primary_container">@android:color/system_accent1_100</color>
+    <color name="m3_light_on_primary_container">@android:color/system_accent1_900</color>
+    <color name="m3_light_secondary">@android:color/system_accent2_600</color>
+    <color name="m3_light_tertiary">@android:color/system_accent3_600</color>
+    <color name="m3_light_outline_variant">@android:color/system_neutral2_200</color>
+
+    <color name="m3_dark_widget_background">@android:color/system_neutral1_900</color>
+    <color name="m3_dark_on_surface">@android:color/system_neutral1_100</color>
+    <color name="m3_dark_on_surface_variant">@android:color/system_neutral2_200</color>
+    <color name="m3_dark_primary">@android:color/system_accent1_200</color>
+    <color name="m3_dark_primary_container">@android:color/system_accent1_700</color>
+    <color name="m3_dark_on_primary_container">@android:color/system_accent1_100</color>
+    <color name="m3_dark_secondary">@android:color/system_accent2_200</color>
+    <color name="m3_dark_tertiary">@android:color/system_accent3_200</color>
+    <color name="m3_dark_outline_variant">@android:color/system_neutral2_700</color>
+</resources>

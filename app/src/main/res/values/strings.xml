@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description_wide">Clawd\'s day beside your Claude 5-hour session and weekly limits.</string>
+    <string name="widget_description_square">Clawd\'s day with your Claude limits below.</string>
+    <string name="widget_description_large">A big picture of Clawd\'s day above your Claude limits.</string>
+</resources>
