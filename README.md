@@ -13,7 +13,7 @@ An Android home-screen widget for your real **Claude** usage limits, with **Claw
 - **Theme:** System, Light or Dark, chosen in Settings and never from the time of day.
 - **Sizes:** square 2×2, wide 4×2 and large 4×4.
 
-Tap Clawd on the widget to pet him. In the app he is animated and responds to taps, double taps, strokes and long presses, plus Pet, Play and Hug buttons.
+Tap Clawd on the widget to pet him. In the app he is animated and responds to taps, double taps, strokes and long presses, plus Pet, Play and Hug buttons. Below them, a scrolling row of "ClawdMoji moves" plays any of his 20 ClawdMoji animations (Mariachi, Surf, Deal with it, Detective and more). ClawdMoji has no coffee, can or laptop art, so there are no Coffee, Diet Coke or Focus buttons.
 
 ## Two builds
 

@@ -29,13 +29,28 @@ class ClawdView(context: Context) : View(context) {
 
     var plan: RenderPlan = RenderPlan(Mood.NEUTRAL, Activity.IDLE, "idle_breathe", false, DayPart.DAY, false)
         set(value) {
-            if (ClawdSprites.nameFor(value) != ClawdSprites.nameFor(field) || value.clipStartedAt != field.clipStartedAt)
+            if (featured == null && (ClawdSprites.nameFor(value) != ClawdSprites.nameFor(field) || value.clipStartedAt != field.clipStartedAt))
                 clipStart = SystemClock.uptimeMillis()
             field = value
             invalidate()
         }
 
     private var clipStart = SystemClock.uptimeMillis()
+    private var featured: String? = null
+    private var featuredUntil = 0L
+
+    /**
+     * Plays one of ClawdMoji's animations from its first frame, looping whole cycles for about
+     * [FEATURE_MS], then hands Clawd back to the behaviour engine. It's only a show: no hearts or state change.
+     */
+    fun play(name: String) {
+        val sprite = ClawdSprites.sprite(context, name)
+        val now = SystemClock.uptimeMillis()
+        featured = sprite.name
+        clipStart = now
+        featuredUntil = now + (FEATURE_MS + sprite.cycle - 1) / sprite.cycle * sprite.cycle
+        invalidate()
+    }
     private var shownX = Float.NaN
     private var facing = 1f
     private var lastFrame = 0L
@@ -66,8 +81,10 @@ class ClawdView(context: Context) : View(context) {
         }
         canvas.drawBitmap(scene!!, 0f, 0f, null)
 
-        val walking = moveToward(plan.x.coerceIn(0f, 1f), now, animate)
-        val sprite = ClawdSprites.sprite(context, if (walking) "walk" else ClawdSprites.nameFor(plan))
+        val showing = featured?.takeIf { now < featuredUntil }
+        if (showing == null && featured != null) { featured = null; clipStart = now }
+        val walking = showing == null && moveToward(plan.x.coerceIn(0f, 1f), now, animate)
+        val sprite = ClawdSprites.sprite(context, showing ?: if (walking) "walk" else ClawdSprites.nameFor(plan))
         val frame = if (animate) sprite.frameAt(now - clipStart) else ClawdSprites.stillFrame(sprite)
         val scale = ClawdStage.scale(sprite, h.toFloat())
         val half = sprite.size * scale * 0.32f
@@ -75,6 +92,7 @@ class ClawdView(context: Context) : View(context) {
         ClawdStage.sprite(context, canvas, sprite, frame, cx, ClawdStage.feetY(h.toFloat()), scale, mirror = walking && facing < 0)
         lastFrame = now
         if (animate && isShown) postInvalidateDelayed(if (walking) 16L else sprite.ms[frame].toLong().coerceIn(16L, 250L))
+        else if (showing != null) postInvalidateDelayed(featuredUntil - now + 16L) // reduced motion: one still, then back
     }
 
     private fun moveToward(target: Float, now: Long, animate: Boolean): Boolean {
@@ -149,5 +167,6 @@ class ClawdView(context: Context) : View(context) {
 
     private companion object {
         const val WALK_SPEED = 0.16f
+        const val FEATURE_MS = 3600
     }
 }

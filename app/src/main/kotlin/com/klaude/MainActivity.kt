@@ -46,6 +46,7 @@ import com.klaude.widget.SquareWidget
 import com.klaude.widget.UsageWidget
 import com.klaude.widget.WidgetClock
 import com.klaude.widget.WidgetModel
+import com.klaude.clawd.ClawdSprites
 import com.klaude.clawd.ClawdView
 import com.klaude.ui.MeterView
 import com.mochi.engine.PetEvent
@@ -230,8 +231,9 @@ class MainActivity : Activity() {
         actions(listOf(
             "Pet" to { pet(PetEvent.Stroke) }, "Play" to { pet(PetEvent.Play) }, "Hug" to { pet(PetEvent.Hug) },
         ))
-        // Coffee, Diet Coke and Focus are gone: ClawdMoji has no art for them. Focus mode left on by an
-        // older build is switched off so Clawd isn't stuck in it.
+        moves(view)
+        // Coffee, Diet Coke and Focus are gone: ClawdMoji has no coffee, can or laptop art. Focus mode left on
+        // by an older build is switched off so Clawd isn't stuck in it.
         if (PetHost.focusing(this)) pet(PetEvent.EndFocus)
         pet(PetEvent.Resume)
 
@@ -812,6 +814,26 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = if (i == items.lastIndex) 0 else dp(8) })
         }
         add(body, row, 10)
+    }
+
+    /** Every ClawdMoji animation as a pill in a sideways-scrolling row; tapping one plays it on Clawd. */
+    private fun moves(view: ClawdView) {
+        val row = LinearLayout(this)
+        for ((i, move) in ClawdSprites.MOVES.withIndex()) {
+            val (sprite, name) = move
+            row.addView(action(name, false) { view.play(sprite) }.apply {
+                textSize = 14f
+                setPadding(dp(14), 0, dp(14), 0)
+                contentDescription = "Play $name"
+            }, LinearLayout.LayoutParams(-2, dp(36)).apply { marginEnd = if (i == ClawdSprites.MOVES.lastIndex) 0 else dp(8) })
+        }
+        val scroller = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(row)
+        }
+        add(body, label("ClawdMoji moves", 13, R.color.klaude_muted, true), 14)
+        add(body, scroller, 6)
     }
 
     private fun title(value: String) = add(body, label(value, 34, bold = true).apply { letterSpacing = -0.02f }, 6)

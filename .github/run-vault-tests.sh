@@ -129,6 +129,8 @@ sleep 9; shot app-overview-roam-3
 a shell input tap "$mochi_x" "$mochi_y"; sleep 2; shot app-overview-tap
 tap_text "Hug" && sleep 3 && shot app-overview-hug
 tap_text "Play" && sleep 3 && shot app-overview-play
+tap_text "Mariachi" && sleep 1 && shot app-overview-move-mariachi
+sleep 3; tap_text "Love" && sleep 1 && shot app-overview-move-love
 a logcat -d > captures/logcat-screenshots.txt
 
 # 4. A screen recording. The recorder runs in the foreground; taps come from a background subshell.
@@ -141,6 +143,7 @@ a shell am force-stop com.klaude
   tap_text "Hug"; sleep 4
   tap_text "Pet"; sleep 4
   tap_text "Play"; sleep 4
+  tap_text "Mariachi"; sleep 4
   open_screen PREVIEW 4
   tap_text "Large"; sleep 3
 ) > captures/recording-taps.txt 2>&1 &
@@ -191,7 +194,7 @@ montage captures/pose-*.png -tile 4x -geometry +8+8 -background '#8a8a8a' captur
 montage captures/before-*.png -tile 3x -geometry +12+12 -background '#8a8a8a' captures/sheet-before.png
 
 # Compressed review copies in the job log (base64 JPEG between markers), for reviewers without artifact access.
-for f in recording-sheet app-overview-roam-2 app-overview-roam-3 app-overview-play app-settings-4 sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
+for f in app-overview-move-mariachi app-overview-move-love recording-sheet app-overview-roam-2 app-overview-roam-3 app-overview-play app-settings-4 sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
          app-overview-hug app-overview-dark app-preview-light app-preview-large app-preview-dark app-settings app-settings-2 \
          app-settings-3 app-pin pin-dialog home-screen-widget wide-system-light wide-system-dark hearts-1.75 hearts-0.5; do
   [ -s "captures/$f.png" ] || continue

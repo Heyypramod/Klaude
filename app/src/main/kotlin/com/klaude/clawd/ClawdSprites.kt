@@ -50,6 +50,15 @@ internal object ClawdSprites {
         }.also { strips[sprite.name] = it }
     }
 
+    /** ClawdMoji's animations offered as buttons in the app, with their button names. */
+    val MOVES = listOf(
+        "love" to "Love", "dealwithit" to "Deal with it", "mariachi" to "Mariachi", "surf" to "Surf",
+        "cakeaboo" to "Cake", "birthday" to "Birthday", "detective" to "Detective", "bugcatcher" to "Bug catcher",
+        "clown" to "Clown", "sushi" to "Sushi", "corkhat" to "Cork hat", "robinhood" to "Robin Hood",
+        "santa" to "Santa", "barbie" to "Barbie", "unclesam" to "Uncle Sam", "rain" to "Rain",
+        "fire" to "On fire", "mad" to "Mad", "melting" to "Melting", "notclawd" to "Not Clawd",
+    )
+
     /** Fun reactions for a tap, one picked per tap. */
     private val TAPS = listOf("dealwithit", "love", "notclawd", "clown", "happy", "detective", "corkhat", "robinhood")
 
