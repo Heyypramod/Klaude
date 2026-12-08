@@ -42,7 +42,7 @@ internal object ClawdStage {
 
     /** Sprite scale for a tile of height [h]: whole pixels when it can, so the pixel art stays crisp. */
     fun scale(sprite: ClawdSprites.Sprite, h: Float): Float {
-        var s = feetY(h) * 0.82f / sprite.ground
+        var s = feetY(h) * 0.62f / sprite.ground
         if (s >= 1f) s = s.toInt().toFloat()
         return s
     }

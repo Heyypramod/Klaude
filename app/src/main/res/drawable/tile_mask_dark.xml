@@ -1,0 +1,2 @@
+<nine-patch xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/tile_corners" android:tint="#FF1C1C1E" />

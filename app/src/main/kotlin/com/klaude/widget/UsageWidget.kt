@@ -202,6 +202,7 @@ open class UsageWidget : AppWidgetProvider() {
                 setImageViewBitmap(R.id.hearts, hearts[0])
                 setImageViewBitmap(R.id.session_meter, sessionBar[0])
                 setImageViewBitmap(R.id.weekly_meter, weeklyBar[0])
+                setImageViewResource(R.id.tile_mask, if (t == Theme.DARK) R.drawable.tile_mask_dark else R.drawable.tile_mask_light)
                 val p = ClawdStage.palette(t)
                 for (id in text) setTextColor(id, p.label)
                 for (id in meta) setTextColor(id, p.secondary)
@@ -240,7 +241,7 @@ open class UsageWidget : AppWidgetProvider() {
             val drift = (frame.now.epochSecond % 3600) / 60f
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                 ClawdStage.draw(context, Canvas(it), w.toFloat(), h.toFloat(), frame.plan, frame.sky, time = drift, rich = hDp >= 64,
-                    rounded = Build.VERSION.SDK_INT < 31) // Android 12+ clips the tile to its rounded outline
+                    rounded = false) // the layout's corner mask rounds the tile at any size
             }
         }
 

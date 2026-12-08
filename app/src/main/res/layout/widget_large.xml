@@ -4,9 +4,11 @@
     android:background="@drawable/widget_background" android:clipToOutline="true">
     <LinearLayout android:id="@+id/usage" android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical" android:padding="14dp">
-        <FrameLayout android:id="@+id/tile" android:background="@drawable/widget_tile_18" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <FrameLayout android:id="@+id/tile" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <ImageView android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:scaleType="centerCrop" />
+            <ImageView android:id="@+id/tile_mask" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="fitXY" android:src="@drawable/tile_mask_system" android:importantForAccessibility="no" />
             <ImageView android:id="@+id/hearts" android:layout_width="58dp" android:layout_height="18dp"
                 android:layout_gravity="top|start" android:layout_marginStart="9dp" android:layout_marginTop="8dp"
                 android:scaleType="fitStart" />
