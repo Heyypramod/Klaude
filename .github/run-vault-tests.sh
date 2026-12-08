@@ -32,6 +32,12 @@ a install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 timeout 120 adb wait-for-device
 output=$(adb shell am instrument -w -r com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r')
 printf '%s\n' "$output" | tee captures/instrumentation-report.txt
+if printf '%s' "$output" | grep -q "Process crashed"; then
+  # Keep the stack trace: the runner's report is lost when its process dies.
+  echo "== crash buffer =="; adb logcat -d -b crash | tail -n 120 || true
+  echo "== AndroidRuntime =="; adb logcat -d -s AndroidRuntime:E | tail -n 120 || true
+  exit 1
+fi
 
 # Widget captures rendered by the runner (3 sizes x light/dark x states, poses, hearts).
 for f in $(a shell run-as com.klaude ls files/captures | tr -d '\r'); do
