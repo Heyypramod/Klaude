@@ -495,7 +495,7 @@ class VaultTestRunner : Instrumentation() {
         check(resetLabel(now.minusSeconds(1), now) == "Reset time unavailable")
         onMain {
             for ((usage, visible) in listOf(fresh to View.GONE, stale to View.VISIBLE, none to View.GONE)) {
-                val frame = UsageWidget.Frame(WidgetModel.of(usage, now), null, 3f, null, now)
+                val frame = UsageWidget.Frame(WidgetModel.of(usage, now), null, 3f, EnvStore.sky(context, now), now)
                 val view = render(context, "wide", Prefs.ThemeMode.LIGHT, false, frame)
                 check(view.findViewById<View>(R.id.widget_updated)!!.visibility == visible)
             }
@@ -521,10 +521,10 @@ class VaultTestRunner : Instrumentation() {
             // Rendered against the opposite system mode: the colours must follow the setting.
             val light = render(context, "wide", Prefs.ThemeMode.LIGHT, true, frame)
             check(light.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == GlassArt.LIGHT.label)
-            check(light.findViewById<TextView>(R.id.widget_status)!!.currentTextColor == GlassArt.LIGHT.accent)
+            check(light.findViewById<TextView>(R.id.session_reset)!!.currentTextColor == GlassArt.LIGHT.secondary)
             val dark = render(context, "wide", Prefs.ThemeMode.DARK, false, frame)
             check(dark.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == GlassArt.DARK.label)
-            check(dark.findViewById<TextView>(R.id.widget_status)!!.currentTextColor == GlassArt.DARK.accent)
+            check(dark.findViewById<TextView>(R.id.session_reset)!!.currentTextColor == GlassArt.DARK.secondary)
         }
     }
 

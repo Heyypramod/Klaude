@@ -1,6 +1,6 @@
 # Klaude
 
-An Android home-screen widget for your real **Claude** and **Codex** usage limits, with a 2.5D **Clawd** standing on a lit 3D platform that doubles as your session meter. The widget and the app are styled after iOS and macOS: glass meters, soft depth and smooth motion.
+An Android home-screen widget for your real **Claude** and **Codex** usage limits, with **Clawd**, ClawdMoji's pixel-art crab, living in a little picture tile whose sky follows your whole day, from sunrise to night. Beside him, the 5-hour and weekly limits sit in iOS-style rows whose colour bars fill as you use them.
 
 - **Header:** the provider (Claude or Codex) and Clawd's three hearts.
 - **Session:** a large session percentage, with the window's real name and reset countdown. Claude's short window is its **5-hour session**, never called "daily".
@@ -59,7 +59,7 @@ Copy the file to your phone privately, then use **Import Claude file** or **Impo
 
 The live-usage sign-in and the endpoint parsing are adapted from [clawd-usage-android](https://github.com/david-x3d/clawd-usage-android) (MIT, © 2026 Venger Sergey and David). Its licence is shipped in `app/src/main/assets/licenses/clawd-usage-MIT.txt`. Klaude's design and widgets are its own.
 
-Clawd's design comes from [ClawdMoji](https://github.com/afspies/ClawdMoji) (MIT, © 2026 afspies and contributors: victor-bajanov, Nitjsefnie, aelliott-sol, martina-sol). Klaude builds ClawdMoji's 12×8 grid and colours as lit voxel blocks (`core/.../clawd/Clawd3D.kt`), a small orthographic projector with no 3D engine, and draws ClawdMoji's themed variants (hearts, shades, notes, rain, fire, confetti, coffee, the detective's magnifier and more) as 2.5D props. Its licence is shipped in `app/src/main/assets/licenses/clawdmoji-MIT.txt`.
+Clawd's pixel art and animations come from [ClawdMoji](https://github.com/afspies/ClawdMoji) (MIT, © 2026 afspies and contributors: victor-bajanov, Nitjsefnie, aelliott-sol, martina-sol). `tools/clawd/make_sprites.py` turns a ClawdMoji checkout into the app's sprite strips; the everyday poses (idle, walk, sleep, hop, look, happy, wave) are drawn from ClawdMoji's grid and helpers. Its licence is shipped in `app/src/main/assets/licenses/clawdmoji-MIT.txt`.
 
 Clawd is the Claude Code mascot. Klaude is an unofficial fan project and is not affiliated with or endorsed by Anthropic.
 
@@ -74,7 +74,7 @@ The Android CI workflow does the following on an API 35 emulator:
 - renders every widget size, theme and data state
 - screenshots the app and records a screen video
 
-The behaviour engine, sky and hearts come from the vendored library in `mochi/` (updated with `tools/sync_mochi.sh /path/to/mochi`).
+The behaviour engine, sky and hearts come from the vendored library in `mochi/` (updated with `tools/sync_mochi.sh /path/to/mochi`); Clawd's sprites are rebuilt with `python3 tools/clawd/make_sprites.py /path/to/ClawdMoji`.
 
 ## Support
 

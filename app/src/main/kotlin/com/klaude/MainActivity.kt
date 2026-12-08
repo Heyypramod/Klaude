@@ -224,9 +224,6 @@ class MainActivity : Activity() {
             onPetEvent = { event -> pet(event) }
         }
         mochi = view
-        val onWidget = WidgetModel.of(Usage.current(this, Instant.now()), Instant.now(), Prefs.disconnected(this))
-        view.fraction = onWidget.sessionFraction
-        view.stale = onWidget.stale
         add(body, view, 14, dp(210))
         val hearts = label("", 13, R.color.klaude_muted).apply { gravity = Gravity.CENTER; tag = "hearts" }
         add(body, hearts, 8)
@@ -293,7 +290,7 @@ class MainActivity : Activity() {
         chips(Size.entries.map { it.label }, Size.entries.indexOf(previewSize)) { previewSize = Size.entries[it]; show(Screen.PREVIEW) }
         add(body, label("Theme", 14, bold = true), 18)
         themeChips(Screen.PREVIEW)
-        option("Show environment", "A quiet sky behind Clawd: sun, moon and weather when a location is set.", "ambient", true, Screen.PREVIEW)
+        option("Show environment", "Clawd's sky always follows the time of day. On, it adds your weather and real sun and moon positions.", "ambient", true, Screen.PREVIEW)
         button(footer, "Use this appearance") { show(Screen.PIN) }
     }
 
@@ -336,7 +333,7 @@ class MainActivity : Activity() {
         }
         add(body, label("Theme", 14, bold = true), 16)
         themeChips(Screen.SETTINGS)
-        option("Show environment", "Sky, sun, moon and weather behind Clawd.", "ambient", true, Screen.SETTINGS)
+        option("Show environment", "Adds your weather and real sun and moon positions to Clawd's sky.", "ambient", true, Screen.SETTINGS)
 
         section("Clawd")
         val hearts = PetHost.hearts(this)
@@ -356,7 +353,7 @@ class MainActivity : Activity() {
         row("Sleep hours", "%02d:00 – %02d:00. Clawd rests: a heart lasts 4 hours.".format(start, end), ::pickSleepHours)
         option("Reduced motion", "Hold still poses instead of animating.", "reducedMotion", false, Screen.SETTINGS)
         option("Quiet mode", "Only reactions you start yourself.", "quiet", false, Screen.SETTINGS)
-        option("I'm listening to music", "Clawd dances until you turn this off.", "music", false, Screen.SETTINGS)
+        option("I'm listening to music", "Clawd breaks out the maracas until you turn this off.", "music", false, Screen.SETTINGS)
         if (MusicState.available(this)) {
             val musicOn = MusicState.enabled(this)
             row("Music detection", if (musicOn) "On. Klaude sees only whether something is playing." else

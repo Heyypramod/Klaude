@@ -80,7 +80,7 @@ open class UsageWidget : AppWidgetProvider() {
     }
 
     /** Everything one update draws, shared by all placed widgets. */
-    internal class Frame(val model: WidgetModel, val plan: RenderPlan?, val hearts: Float, val sky: SkyState?, val now: Instant)
+    internal class Frame(val model: WidgetModel, val plan: RenderPlan?, val hearts: Float, val sky: SkyState, val now: Instant)
 
     companion object {
         internal const val PET = "com.klaude.PET"
@@ -88,8 +88,8 @@ open class UsageWidget : AppWidgetProvider() {
         private const val MAX_WAIT_MS = 8_000L
         private const val MAX_BITMAP_W = 900f
 
-        private val TEXT = intArrayOf(R.id.session_percent, R.id.session_label, R.id.weekly_percent)
-        private val META = intArrayOf(R.id.session_reset, R.id.weekly_label, R.id.weekly_reset, R.id.widget_updated)
+        private val TEXT = intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent, R.id.session_label, R.id.weekly_label)
+        private val META = intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.widget_updated)
 
         internal fun allIds(context: Context, manager: AppWidgetManager) =
             listOf(UsageWidget::class.java, SquareWidget::class.java, LargeWidget::class.java)
@@ -133,7 +133,9 @@ open class UsageWidget : AppWidgetProvider() {
                 ClaudeSync.status(context)?.takeIf { !it.ok } else null
             val model = if (issue != null) base.copy(status = base.status + " · Service issue") else base
             val plan = if (disconnected) null else PetHost.send(context, event, now)
-            val sky = if (Prefs.ambient(context)) EnvStore.sky(context, now) else null
+            // Clawd's tile always shows the time of day; "Show environment" adds weather, sun and moon positions.
+            val sky = if (Prefs.ambient(context)) EnvStore.sky(context, now)
+                else SkyState.at(now, java.time.ZoneId.systemDefault(), null, com.mochi.engine.WeatherKind.CLEAR)
             return Frame(model, plan, plan?.hearts ?: PetHost.hearts(context, now), sky, now)
         }
 
@@ -173,32 +175,41 @@ open class UsageWidget : AppWidgetProvider() {
 
             val size = sizes(layout, widthDp, heightDp)
             val density = context.resources.displayMetrics.density
+            val square = layout == R.layout.widget_square
+            // The picture tile stays square beside the text in the wide widget (Android 12+ can set its width).
+            if (layout == R.layout.usage_widget && Build.VERSION.SDK_INT >= 31)
+                setViewLayoutWidth(R.id.tile, size.first.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
             val dual = mode == Prefs.ThemeMode.SYSTEM && Build.VERSION.SDK_INT >= 31
             val themes = if (dual) listOf(Theme.LIGHT, Theme.DARK) else listOf(Prefs.theme(context, mode))
-            val stage = themes.map { t -> frame.plan?.let { stage(context, size.first, size.second, density, it, frame, t) } }
+            val stage = stage(context, size.first, size.second, density, frame)
             val hearts = themes.map { t -> hearts(size.third, density, frame.hearts, t) }
-            val meter = themes.map { t -> meter(density, m.weeklyFraction, m.stale, t) }
+            val barW = if (square) 3 else 4; val barH = if (square) 16 else 36
+            val sessionBar = themes.map { t -> bar(barW, barH, density, m.sessionFraction, m.stale, t, weekly = false) }
+            val weeklyBar = themes.map { t -> bar(barW, barH, density, m.weeklyFraction, m.stale, t, weekly = true) }
+            val text = if (square) intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent) else TEXT
+            val meta = if (square) intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.session_label, R.id.weekly_label) else META
+            setImageViewBitmap(R.id.stage, stage)
             if (dual && Build.VERSION.SDK_INT >= 31) {
                 fun icon(b: Bitmap?) = b?.let { Icon.createWithBitmap(it) }
-                setIcon(R.id.stage, "setImageIcon", icon(stage[0]), icon(stage[1]))
                 setIcon(R.id.hearts, "setImageIcon", icon(hearts[0]), icon(hearts[1]))
-                setIcon(R.id.weekly_meter, "setImageIcon", icon(meter[0]), icon(meter[1]))
-                for (id in TEXT) setColorInt(id, "setTextColor", GlassArt.LIGHT.label, GlassArt.DARK.label)
-                for (id in META) setColorInt(id, "setTextColor", GlassArt.LIGHT.secondary, GlassArt.DARK.secondary)
-                setColorInt(R.id.widget_status, "setTextColor", GlassArt.LIGHT.accent, GlassArt.DARK.accent)
+                setIcon(R.id.session_meter, "setImageIcon", icon(sessionBar[0]), icon(sessionBar[1]))
+                setIcon(R.id.weekly_meter, "setImageIcon", icon(weeklyBar[0]), icon(weeklyBar[1]))
+                for (id in text) setColorInt(id, "setTextColor", GlassArt.LIGHT.label, GlassArt.DARK.label)
+                for (id in meta) setColorInt(id, "setTextColor", GlassArt.LIGHT.secondary, GlassArt.DARK.secondary)
                 setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background)
             } else {
                 val t = themes.single()
-                setImageViewBitmap(R.id.stage, stage[0])
                 setImageViewBitmap(R.id.hearts, hearts[0])
-                setImageViewBitmap(R.id.weekly_meter, meter[0])
+                setImageViewBitmap(R.id.session_meter, sessionBar[0])
+                setImageViewBitmap(R.id.weekly_meter, weeklyBar[0])
                 val p = ClawdStage.palette(t)
-                for (id in TEXT) setTextColor(id, p.label)
-                for (id in META) setTextColor(id, p.secondary)
-                setTextColor(R.id.widget_status, p.accent)
+                for (id in text) setTextColor(id, p.label)
+                for (id in meta) setTextColor(id, p.secondary)
                 setInt(R.id.widget_root, "setBackgroundResource",
                     if (t == Theme.DARK) R.drawable.widget_background_dark else R.drawable.widget_background_light)
             }
+            // On the square widget "Updated …" sits on a dark chip over the picture.
+            if (square) setTextColor(R.id.widget_updated, 0xFFFFFFFF.toInt())
             if (interactive) {
                 setOnClickPendingIntent(R.id.usage, PendingIntent.getActivity(context, 0,
                     Intent(context, MainActivity::class.java).putExtra("overview", true),
@@ -208,12 +219,12 @@ open class UsageWidget : AppWidgetProvider() {
             }
         }
 
-        /** Stage width × height and hearts width, in dp, for a layout at a widget size. */
+        /** Picture tile width × height and hearts width, in dp, for a layout at a widget size. */
         private fun sizes(layout: Int, w: Int, h: Int): Triple<Int, Int, Int> = when (layout) {
-            R.layout.widget_square -> Triple(w - 20, h - 108, 46)
-            R.layout.widget_large -> Triple(w - 32, h - 186, 66)
-            else -> Triple(w - 28, h - 82, 54)
-        }.let { (sw, sh, hw) -> Triple(sw.coerceAtLeast(80), sh.coerceAtLeast(36), hw) }
+            R.layout.widget_square -> Triple(w - 20, h - 20 - 52, 40)
+            R.layout.widget_large -> Triple(w - 28, h - 28 - 104, 58)
+            else -> (h - 28).coerceIn(72, 150).let { Triple(it, it, 46) }
+        }.let { (sw, sh, hw) -> Triple(sw.coerceAtLeast(60), sh.coerceAtLeast(48), hw) }
 
         private fun scale(widthDp: Int, density: Float) = minOf(density, MAX_BITMAP_W / widthDp)
 
@@ -223,13 +234,12 @@ open class UsageWidget : AppWidgetProvider() {
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { CanvasRenderer.draw(Canvas(it), rec.build()) }
         }
 
-        private fun stage(context: Context, wDp: Int, hDp: Int, density: Float, plan: RenderPlan, frame: Frame, theme: Theme): Bitmap {
-            val s = scale(wDp, density)
+        private fun stage(context: Context, wDp: Int, hDp: Int, density: Float, frame: Frame): Bitmap {
+            val s = minOf(density, MAX_BITMAP_W / maxOf(wDp, hDp))
             val w = (wDp * s).toInt(); val h = (hDp * s).toInt()
             val drift = (frame.now.epochSecond % 3600) / 60f
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-                ClawdStage.draw(Canvas(it), w.toFloat(), h.toFloat(), plan, frame.sky, frame.model.sessionFraction, theme,
-                    stale = frame.model.stale, time = drift, rich = hDp >= 48)
+                ClawdStage.draw(context, Canvas(it), w.toFloat(), h.toFloat(), frame.plan, frame.sky, time = drift, rich = hDp >= 64)
             }
         }
 
@@ -238,9 +248,10 @@ open class UsageWidget : AppWidgetProvider() {
             return render(w, h) { rec -> GlassArt.hearts(rec, w.toFloat(), h.toFloat(), ClawdStage.palette(theme), hearts) }
         }
 
-        private fun meter(density: Float, fraction: Float?, stale: Boolean, theme: Theme): Bitmap {
-            val w = (160 * density).toInt(); val h = (10 * density).toInt().coerceAtLeast(2)
-            return render(w, h) { rec -> GlassArt.meter(rec, w.toFloat(), h.toFloat(), ClawdStage.palette(theme), fraction, stale) }
+        private fun bar(wDp: Int, hDp: Int, density: Float, fraction: Float?, stale: Boolean, theme: Theme, weekly: Boolean): Bitmap {
+            val w = (wDp * density).toInt().coerceAtLeast(2); val h = (hDp * density).toInt().coerceAtLeast(4)
+            val p = ClawdStage.palette(theme)
+            return render(w, h) { rec -> GlassArt.bar(rec, w.toFloat(), h.toFloat(), p, if (weekly) p.weekly else p.session, fraction, stale) }
         }
     }
 }

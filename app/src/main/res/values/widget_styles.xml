@@ -1,32 +1,31 @@
 <resources>
-    <style name="KlaudeWidgetLabel">
+    <!-- Widget type, after iOS widgets: a regular title, regular row labels, semibold values. -->
+    <style name="KlaudeWidgetTitle">
         <item name="android:fontFamily">@font/inter</item>
-        <item name="android:textFontWeight">600</item>
         <item name="android:textColor">@color/klaude_text</item>
-        <item name="android:textSize">12sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:includeFontPadding">false</item>
     </style>
-    <style name="KlaudeWidgetCaption" parent="KlaudeWidgetLabel">
-        <item name="android:textColor">@color/klaude_meter_fill</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:letterSpacing">-0.01</item>
+    <style name="KlaudeWidgetRow">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:textColor">@color/klaude_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="KlaudeWidgetValue">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/klaude_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:includeFontPadding">false</item>
     </style>
     <style name="KlaudeWidgetMeta">
         <item name="android:fontFamily">@font/inter</item>
         <item name="android:textColor">@color/klaude_muted</item>
-        <item name="android:textSize">11sp</item>
+        <item name="android:textSize">12sp</item>
         <item name="android:fontFeatureSettings">tnum</item>
-        <item name="android:includeFontPadding">false</item>
-    </style>
-    <style name="KlaudeWidgetBig">
-        <item name="android:fontFamily">@font/inter</item>
-        <item name="android:textFontWeight">700</item>
-        <item name="android:textColor">@color/klaude_text</item>
-        <item name="android:textSize">30sp</item>
-        <item name="android:letterSpacing">-0.03</item>
-        <item name="android:fontFeatureSettings">tnum</item>
-        <item name="android:textStyle">bold</item>
         <item name="android:includeFontPadding">false</item>
     </style>
 </resources>
