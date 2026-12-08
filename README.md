@@ -4,7 +4,8 @@ An Android home-screen widget for your real **Claude** and **Codex** usage limit
 
 - **Header:** the provider (Claude or Codex) and Mochi's three hearts.
 - **Session:** a large session percentage, with the window's real name and reset countdown. Claude's short window is its **5-hour session**, never called "daily".
-- **Mochi follows your work:** while your session usage is not changing, Mochi sleeps. When an import shows it rising, Mochi wakes and roams the platform. Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Mochi rests or during your sleep hours.
+- **Live Claude usage:** sign in to Claude in the app and the numbers refresh by themselves: every 15 minutes in the background and every minute while Klaude is open, straight from Anthropic with no server in between. Per-model weekly limits (such as Fable) and Claude service incidents are shown too.
+- **Mochi follows your work:** while your session usage is not changing, Mochi sleeps. When it rises, Mochi wakes and roams the platform. Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Mochi rests or during your sleep hours.
 - **Stage:** Mochi on the session bar, in front of a quiet sky with the real sun, moon and weather when you choose a location.
 - **Weekly:** the weekly percentage, meter and reset countdown.
 - **States:** clearly marked **stale** (with its age) or **no data**. Klaude never shows example numbers.
@@ -15,7 +16,16 @@ Tap Mochi on the widget to pet him. In the app he is animated and responds to ta
 
 ## Get your usage onto the widget
 
-Klaude reads files you export. It does not sign in anywhere and does not sync automatically.
+### Claude: sign in (recommended)
+
+1. **Sign in with Claude.** Klaude opens claude.ai's own login page inside the app and you log in as usual (Google sign-in may not work in an embedded browser; use your email and the code Claude sends). Klaude then reads the same endpoint claude.ai's usage page uses.
+2. **Or use an OAuth token.** Run `claude setup-token` on your computer and paste the token. Klaude reads Claude Code's usage endpoint with it.
+
+The sign-in is kept only in the Android Keystore-encrypted vault, is sent only to Anthropic, and never appears in logs, the widget or exports. **Sign out** removes it; **Disconnect / Wipe Data** removes everything.
+
+These endpoints are not a public API. Anthropic can change them, and Klaude would then show your last real numbers marked stale until it is updated. Using them is at your own discretion under Anthropic's terms.
+
+### Codex, or Claude without signing in: import a file
 
 - **Claude:** set Claude Code's status line to `python /path/to/tools/export_usage.py /path/to/klaude-usage.json` ([status line docs](https://code.claude.com/docs/en/statusline)). If you already have a status line, add the exporter to it.
 - **Codex:** after a Codex CLI session, run `python3 tools/export_codex_usage.py ~/klaude-codex.json`. The script reads the newest rate-limit snapshot from `~/.codex/sessions` and writes only quota fields.
@@ -32,6 +42,10 @@ Copy the file to your phone privately, then use **Import Claude file** or **Impo
 - [Test report](docs/test-report.md)
 - [Known limitations](docs/limitations.md)
 - [Screenshots](docs/screenshots/): before and after
+
+## Credits
+
+The live-usage sign-in and the endpoint parsing are adapted from [clawd-usage-android](https://github.com/david-x3d/clawd-usage-android) (MIT, © 2026 Venger Sergey and David). Its licence is shipped in `app/src/main/assets/licenses/clawd-usage-MIT.txt`. Klaude's design, widgets and Mochi are its own; the Clawd mascot is not used.
 
 ## Development
 

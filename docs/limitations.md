@@ -7,9 +7,13 @@ This page lists what is not done, not verified or deliberately left out. The [te
 - **No exact beat sync.** Dancing uses a fixed tempo. Klaude reads only the media session's playback state and never listens to audio, so it cannot detect beats.
 
 ## Usage data
-- **Imports only.** Klaude shows quota numbers you export and import yourself. It does not sign in to Claude or OpenAI, and it does not sync in the background.
+- **Live Claude sync uses unofficial endpoints.** Signing in reads the endpoint behind claude.ai's usage page (web session) or Claude Code's OAuth usage endpoint (token). Neither is a public API: Anthropic can change or block them, and Klaude then keeps the last real numbers, marked stale, with an error in the app. Cloudflare may challenge requests; Klaude retries once through an off-screen WebView.
+- **Live sync not tested against a real account.** CI cannot sign in to Claude. The parser is tested on the answer shapes known from clawd-usage-android, and the device test checks storage, display and sign-out with a recorded answer, not a live server.
+- **Google sign-in may fail in the embedded page.** Use the email-code login, or a token.
+- **Refresh rate.** Background refresh runs at Android's shortest job period, 15 minutes, which Doze can delay. While the app is open it refreshes every minute. After a phone restart, background sync resumes when a placed widget updates or the app is opened (no boot permission is requested).
+- **Codex is still import-only.** There is no Codex sign-in.
 - **Codex format not checked against real output.** `tools/export_codex_usage.py` reads `rate_limits` from Codex CLI session logs (`~/.codex/sessions/**/rollout-*.jsonl`). It has only been tested on a synthetic log in that shape. If a Codex CLI release changes the format, the script finds nothing and says so. It never writes made-up numbers.
-- **"Using Claude" is only as current as your imports.** Mochi roams while your session percentage rises between two imports, and sleeps otherwise. The phone only learns about usage from files you import, so if you import once a day Mochi mostly sleeps, and the use-based heart rate applies only to the stretches the imports reveal. Imports more than 3 hours apart count only 20 minutes of use.
+- **"Using Claude" is only as current as the last update.** Mochi roams while your session percentage rises between two updates, and sleeps otherwise. Signed in, updates come every 15 minutes or so; with file imports only, Mochi learns about usage as often as you import. Updates more than 3 hours apart count only 20 minutes of use.
 - **Stale after 30 minutes.** Numbers older than 30 minutes are marked stale with their age. A window whose reset time has passed is removed rather than guessed.
 
 ## Environment
