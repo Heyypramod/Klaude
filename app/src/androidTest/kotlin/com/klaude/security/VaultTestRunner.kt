@@ -29,6 +29,7 @@ import com.klaude.usage.QuotaWindow
 import com.klaude.usage.Redact
 import com.klaude.usage.UsageSnapshot
 import com.klaude.usage.WindowLabels
+import com.klaude.widget.GlassArt
 import com.klaude.widget.UsageWidget
 import com.klaude.widget.WidgetClock
 import com.klaude.widget.WidgetModel
@@ -155,7 +156,7 @@ class VaultTestRunner : Instrumentation() {
         check(Prefs.of(context).all == mapOf("disconnected" to true)) { "Settings survived: ${Prefs.of(context).all.keys}" }
         for (file in listOf("mochi", "klaude_env", "klaude_music"))
             check(context.getSharedPreferences(file, Context.MODE_PRIVATE).all.isEmpty()) { "$file survived" }
-        runOnMainSync {
+        onMain {
             val frame = UsageWidget.frame(context, PetEvent.Tick, Instant.now())
             val widget = UsageWidget.views(context, R.layout.usage_widget, 318, 158, frame, Prefs.ThemeMode.LIGHT, false).apply(context, null)
             check(widget.findViewById<TextView>(R.id.widget_status)!!.text == "Claude · Disconnected")
@@ -230,7 +231,7 @@ class VaultTestRunner : Instrumentation() {
             if (state == "fresh") check(frame.plan?.activity == com.mochi.engine.Activity.SLEEP && frame.plan?.using == false) { "${frame.plan}" }
             if (state != "nodata") check(frame.model.freshness == if (state == "stale") Freshness.STALE else Freshness.FRESH) { "$state: ${frame.model.freshness}" }
             else check(frame.model.freshness == Freshness.UNAVAILABLE && frame.model.sessionPercent == "–")
-            runOnMainSync {
+            onMain {
                 for ((theme, night) in listOf("light" to false, "dark" to true)) for (size in listOf("square", "wide", "large")) {
                     val mode = if (night) Prefs.ThemeMode.DARK else Prefs.ThemeMode.LIGHT
                     val view = render(context, size, mode, night, frame)
@@ -258,7 +259,7 @@ class VaultTestRunner : Instrumentation() {
         QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
         val roaming = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
         check(roaming.plan?.using == true && roaming.plan?.activity == com.mochi.engine.Activity.ROAM) { "${roaming.plan}" }
-        runOnMainSync {
+        onMain {
             for ((theme, night) in listOf("light" to false, "dark" to true)) for (size in listOf("square", "wide", "large"))
                 save(context, render(context, size, if (night) Prefs.ThemeMode.DARK else Prefs.ThemeMode.LIGHT, night, roaming), "$size-$theme-roaming")
         }
@@ -266,7 +267,7 @@ class VaultTestRunner : Instrumentation() {
         check(Prefs.of(context).edit().putString("provider", "CLAUDE").commit())
         QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
         val base = UsageWidget.frame(context, PetEvent.Tick, Instant.now())
-        runOnMainSync {
+        onMain {
             for (clip in listOf("idle_breathe", "happy_bounce", "coffee_sip", "groove", "typing", "limit_warning",
                     "night_sleep", "umbrella_walk", "hug", "confetti")) {
                 val plan = base.plan!!.copy(clip = clip, mood = Clips.spec(clip).mood ?: base.plan!!.mood)
@@ -289,7 +290,7 @@ class VaultTestRunner : Instrumentation() {
         val claude = checkNotNull(QuotaImport.read(context))
         check(claude.windows[QuotaPeriod.SESSION]?.label == "5-hour session")
         val frame = UsageWidget.frame(context, PetEvent.Tick, now)
-        runOnMainSync {
+        onMain {
             for (size in listOf("square", "wide", "large")) {
                 val shown = texts(render(context, size, Prefs.ThemeMode.LIGHT, false, frame))
                 check(shown.none { it.contains("daily", ignoreCase = true) }) { "Daily label: $shown" }
@@ -397,7 +398,7 @@ class VaultTestRunner : Instrumentation() {
         check(secrets.none { it in text } && "sessionKey" !in text)
         // Widget text, pet state and logs never carry them.
         val frame = UsageWidget.frame(context, PetEvent.Tap, Instant.now())
-        runOnMainSync {
+        onMain {
             for (size in listOf("square", "wide", "large")) {
                 val shown = texts(render(context, size, Prefs.ThemeMode.DARK, true, frame)).joinToString("\n")
                 check(secrets.none { it in shown } && "sk-" !in shown)
@@ -445,7 +446,7 @@ class VaultTestRunner : Instrumentation() {
         check(snap.scoped[0].resetsAt == null)
         val frame = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
         check(frame.model.sessionPercent == "42%") { frame.model.toString() }
-        runOnMainSync {
+        onMain {
             for (size in listOf("square", "wide", "large")) {
                 val shown = texts(render(context, size, Prefs.ThemeMode.LIGHT, false, frame)).joinToString("\n")
                 check(sessionKey !in shown && "sessionKey" !in shown && "cf_clearance" !in shown)
@@ -458,14 +459,14 @@ class VaultTestRunner : Instrumentation() {
         check(sessionKey !in log && "TestOnlyClearance" !in log) { "Secret reached the log" }
 
         // Sign-out: credential and WebView cookies go; the last numbers stay until a wipe.
-        runOnMainSync { android.webkit.CookieManager.getInstance().setCookie("https://claude.ai", "sessionKey=$sessionKey") }
+        onMain { android.webkit.CookieManager.getInstance().setCookie("https://claude.ai", "sessionKey=$sessionKey") }
         ClaudeAccount.signOut(context)
         check(ClaudeAccount.read(context) == null && !ClaudeSync.signedIn(context))
         check(!File(context.noBackupFilesDir, "vault/credential").exists())
         check(ClaudeAccount.plan(context) == null)
         Thread.sleep(500)
         var cookie: String? = "unset"
-        runOnMainSync { cookie = android.webkit.CookieManager.getInstance().getCookie("https://claude.ai") }
+        onMain { cookie = android.webkit.CookieManager.getInstance().getCookie("https://claude.ai") }
         check(cookie.isNullOrEmpty() || "sessionKey" !in cookie!!) { "Cookie left after sign-out" }
         check(QuotaImport.read(context) != null)
         // A wipe removes a credential too.
@@ -492,7 +493,7 @@ class VaultTestRunner : Instrumentation() {
         check(!n.available && n.sessionPercent == "–" && n.sessionReset == "No data" && n.sessionFraction == null)
         check(resetLabel(now.plus(Duration.ofHours(76)), now) == "Resets in 3d 4h")
         check(resetLabel(now.minusSeconds(1), now) == "Reset time unavailable")
-        runOnMainSync {
+        onMain {
             for ((usage, visible) in listOf(fresh to View.GONE, stale to View.VISIBLE, none to View.GONE)) {
                 val frame = UsageWidget.Frame(WidgetModel.of(usage, now), null, 3f, null, now)
                 val view = render(context, "wide", Prefs.ThemeMode.LIGHT, false, frame)
@@ -516,15 +517,25 @@ class VaultTestRunner : Instrumentation() {
         }
         val now = Instant.now()
         val frame = UsageWidget.frame(context, PetEvent.Tick, now)
-        runOnMainSync {
+        onMain {
+            // Rendered against the opposite system mode: the colours must follow the setting.
             val light = render(context, "wide", Prefs.ThemeMode.LIGHT, true, frame)
-            check(light.findViewById<TextView>(R.id.widget_status)!!.currentTextColor == Theme.LIGHT.text)
+            check(light.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == GlassArt.LIGHT.label)
+            check(light.findViewById<TextView>(R.id.widget_status)!!.currentTextColor == GlassArt.LIGHT.accent)
             val dark = render(context, "wide", Prefs.ThemeMode.DARK, false, frame)
-            check(dark.findViewById<TextView>(R.id.widget_status)!!.currentTextColor == Theme.DARK.text)
+            check(dark.findViewById<TextView>(R.id.session_percent)!!.currentTextColor == GlassArt.DARK.label)
+            check(dark.findViewById<TextView>(R.id.widget_status)!!.currentTextColor == GlassArt.DARK.accent)
         }
     }
 
-    // ---- screenshots ---------------------------------------------------------------------------
+    /** Runs [block] on the main thread and rethrows its failure here, so one failing check fails one test, not the runner. */
+    private fun onMain(block: () -> Unit) {
+        var failure: Throwable? = null
+        runOnMainSync { try { block() } catch (t: Throwable) { failure = t } }
+        failure?.let { throw it }
+    }
+
+        // ---- screenshots ---------------------------------------------------------------------------
 
     /** Leaves synthetic data in place so CI can screenshot the app. Never part of a normal install. */
     private fun seedForScreens(context: Context) {
