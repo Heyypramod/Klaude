@@ -17,6 +17,9 @@ Results use the spec's three values: **PASS** (the test was run and passed), **F
   **NOT TESTED:**
   - a real claude.ai or OAuth sign-in and a live fetch, because CI has no Claude account
   - the welcome screen with the new sign-in buttons, because the evidence phase seeds data first, so it opens on the overview
+- **2.5D Clawd and iOS-style redesign (run 48090581556, commit 4aa1490):** 11 device tests, all PASS (`INSTRUMENTATION_CODE: -1`). `themeComesFromSettingNotClock` now checks the new palette (label and accent colours) rendered against the opposite system mode. JVM checks run locally: every pose × prop × facing and the widget stage, meters and hearts at many sizes and values draw nothing Android's gradient classes reject. Reviewed captures: every widget size in light and dark (`sheet-light.jpg`, `sheet-dark.jpg`, `*-roaming-hq.jpg`), the overview in light and dark, settings and the preview (`promo-*-hq.jpg`). Two earlier attempts on the same code failed in CI setup before any test ran (a corrupt emulator image download, then a plugin checksum mismatch on download that passed on the next run); one run crashed on the old theme assertion, which is fixed.
+
+  **NOT TESTED:** frame rate and battery use of the live 2.5D animation on a physical phone; the spring and transition animations (CI disables animations on the emulator).
 - **Captures:** widget renders made on the device by `captureWidgetSizes` at 420 dpi, and app screenshots taken over adb. They were reviewed from the job log, which holds compressed review copies (see `.github/run-vault-tests.sh`).
 - **Not available:** a physical phone, other launchers, battery and memory profiling.
 
