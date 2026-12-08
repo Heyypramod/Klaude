@@ -158,7 +158,8 @@ class VaultTestRunner : Instrumentation() {
         onMain {
             val frame = UsageWidget.frame(context, PetEvent.Tick, Instant.now())
             val widget = UsageWidget.views(context, R.layout.usage_widget, 318, 158, frame, Prefs.ThemeMode.LIGHT, false).apply(context, null)
-            check(widget.findViewById<TextView>(R.id.widget_status)!!.text == "Claude · Disconnected")
+            check(widget.findViewById<TextView>(R.id.widget_status)!!.text == "Disconnected")
+            check(widget.findViewById<View>(R.id.widget_logo)!!.contentDescription == "Claude usage, Disconnected")
             check(widget.findViewById<View>(R.id.widget_quotas)!!.visibility == View.GONE)
             check(widget.findViewById<View>(R.id.hearts)!!.visibility == View.GONE)
             check(widget.findViewById<TextView>(R.id.widget_updated)!!.text == "Open Klaude to import")

@@ -27,6 +27,9 @@
                 android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:maxLines="1"
                 android:background="@drawable/widget_chip" android:visibility="gone" style="@style/KlaudeWidgetMeta"
                 android:textColor="@color/widget_on_primary_container" />
+            <ImageView android:id="@+id/widget_logo" android:layout_width="16dp" android:layout_height="16dp"
+                android:layout_gravity="top|end" android:layout_margin="7dp"
+                android:src="@drawable/ic_claude_logo" android:contentDescription="Claude usage" />
             <TextView android:id="@+id/widget_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:visibility="gone" style="@style/KlaudeWidgetTitle" />
         </FrameLayout>

@@ -9,7 +9,7 @@
             <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:layout_gravity="bottom"
                 android:scaleType="fitEnd" android:padding="2dp" android:src="@drawable/ic_launcher_clawd" android:importantForAccessibility="no" />
         </FrameLayout>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-            android:layout_marginStart="2dp" android:text="Claude Usage" style="@style/KlaudeWidgetMeta" />
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginTop="8dp"
+            android:layout_marginStart="2dp" android:src="@drawable/ic_claude_logo" android:contentDescription="Claude usage" />
     </LinearLayout>
 </FrameLayout>

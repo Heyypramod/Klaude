@@ -158,7 +158,11 @@ open class UsageWidget : AppWidgetProvider() {
             mode: Prefs.ThemeMode, interactive: Boolean,
         ): RemoteViews = RemoteViews(context.packageName, layout).apply {
             val m = frame.model
-            setTextViewText(R.id.widget_status, m.status)
+            // The Claude logo stands for "Claude Usage"; only a state after it ("Disconnected", "Service issue") is text.
+            val state = m.status.substringAfter(" · ", "")
+            setTextViewText(R.id.widget_status, state)
+            setViewVisibility(R.id.widget_status, if (state.isEmpty() || layout == R.layout.widget_square) View.GONE else View.VISIBLE)
+            setContentDescription(R.id.widget_logo, if (state.isEmpty()) "Claude usage" else "Claude usage, $state")
             setTextViewText(R.id.session_percent, m.sessionPercent)
             setTextViewText(R.id.session_label, m.sessionLabel)
             setTextViewText(R.id.session_reset, m.sessionReset)

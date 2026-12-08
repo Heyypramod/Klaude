@@ -54,7 +54,7 @@ All text in the app and widgets is set in [Inter](https://github.com/rsms/inter)
 
 Clawd's pixel art and animations come from [ClawdMoji](https://github.com/afspies/ClawdMoji) (MIT, © 2026 afspies and contributors: victor-bajanov, Nitjsefnie, aelliott-sol, martina-sol). `tools/clawd/make_sprites.py` turns a ClawdMoji checkout into the app's sprite strips; the everyday poses (idle, walk, sleep, hop, look, happy, wave) are drawn from ClawdMoji's grid and helpers. Its licence is shipped in `app/src/main/assets/licenses/clawdmoji-MIT.txt`.
 
-Clawd is the Claude Code mascot. Klaude is an unofficial fan project and is not affiliated with or endorsed by Anthropic.
+Clawd is the Claude Code mascot. Klaude is an unofficial fan project and is not affiliated with or endorsed by Anthropic. The widgets show the Claude symbol (from [Simple Icons](https://simpleicons.org), icon data CC0) only to say whose limits they are; "Claude" and its logo are trademarks of Anthropic.
 
 ## Development
 
