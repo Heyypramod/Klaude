@@ -387,7 +387,7 @@ class MainActivity : Activity() {
         for ((label, url) in listOf(
             "PayPal" to "https://www.paypal.me/heyypramod",
             "Ko-fi" to "https://ko-fi.com/heypramod",
-            "Website" to "https://heypramod.social",
+            "Website" to "https://heyypramod.social",
             "Instagram" to "https://www.instagram.com/heypramod.of/",
             "GitHub" to "https://github.com/Heyypramod",
         )) button(body, label, quiet = true) { openPage(url) }
