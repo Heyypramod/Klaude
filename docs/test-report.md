@@ -6,6 +6,17 @@ Results use the spec's three values: **PASS** (the test was run and passed), **F
 
 - **Mochi JVM tests:** 66 tests in the Mochi repository (`ArtTest` 18, `CodecTest` 3, `EnvTest` 10, `HappinessTest` 9, `PetEngineTest` 26). All passed locally (latest commit 91e09db). Mochi's GitHub CI result for each commit is shown on its Actions page.
 - **Klaude on-device tests:** `VaultTestRunner`, 10 tests, on the CI Android 15 (API 35) emulator. Every run in this round passed all 10 (runs 47630140804, 47654626971, 47657735705, 47658420406, 47664824184, 47665798589, 47666809769 and 47667774522).
+- **Live Claude sign-in (run 48049264682, commit 80fb4a5):** 11 device tests, all PASS, including the new `liveSignInEncryptedAndSignOutClears`:
+  - the credential is ciphertext at rest and absent from every preferences file
+  - it never appears in widget text or logcat
+  - a recorded usage answer reaches the widget, including per-model limits and a window that hasn't started
+  - sign-out removes the credential and the WebView cookie; wipe removes a token
+
+  Parser JVM tests (both answer shapes, expired windows, junk answers, org and plan, status, cookie redaction) passed locally. The Settings capture `app-settings.jpg` shows the new Claude account section.
+
+  **NOT TESTED:**
+  - a real claude.ai or OAuth sign-in and a live fetch, because CI has no Claude account
+  - the welcome screen with the new sign-in buttons, because the evidence phase seeds data first, so it opens on the overview
 - **Captures:** widget renders made on the device by `captureWidgetSizes` at 420 dpi, and app screenshots taken over adb. They were reviewed from the job log, which holds compressed review copies (see `.github/run-vault-tests.sh`).
 - **Not available:** a physical phone, other launchers, battery and memory profiling.
 
