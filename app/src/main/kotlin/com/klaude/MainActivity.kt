@@ -31,6 +31,9 @@ import com.klaude.music.MusicState
 import com.klaude.pet.PetHost
 import com.klaude.security.LocalData
 import com.klaude.security.SafeLog
+import com.klaude.sync.ClaudeAccount
+import com.klaude.sync.ClaudeSync
+import com.klaude.sync.SignInActivity
 import com.klaude.usage.Freshness
 import com.klaude.usage.Provider
 import com.klaude.widget.LargeWidget
@@ -56,9 +59,11 @@ class MainActivity : Activity() {
     private var screen = Screen.WELCOME
     private var previewSize = Size.WIDE
     private var locationDenied = false
+    private var syncing = false
     private var mochi: MochiView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val tick = Runnable { pet(PetEvent.Tick) }
+    private val liveTick = object : Runnable { override fun run() { syncLive(force = false); handler.postDelayed(this, LIVE_EVERY_MS) } }
     private val inter by lazy { resources.getFont(R.font.inter) }
     private val interSemibold by lazy {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(inter, 600, false)
@@ -70,7 +75,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         options.edit().remove("enabled").remove("start").apply()
         getPreferences(MODE_PRIVATE).edit().remove("started").apply()
-        if (widgetsPlaced()) WidgetClock.updateSchedule(this, true)
+        WidgetClock.sync(this, widgetsPlaced())
         previewSize = savedInstanceState?.getString("previewSize")?.let(Size::valueOf) ?: Size.WIDE
         val requested = savedInstanceState?.getString("screen") ?: intent.getStringExtra("screen")
         val start = requested?.let { runCatching { Screen.valueOf(it) }.getOrNull() }
@@ -87,11 +92,14 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (screen == Screen.OVERVIEW) pet(PetEvent.Resume)
+        handler.removeCallbacks(liveTick)
+        handler.post(liveTick)
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(liveTick)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -171,9 +179,12 @@ class MainActivity : Activity() {
     private fun welcome() {
         title("Check your Claude and Codex limits")
         paragraph("Klaude shows your real session and weekly limits on your home screen, with Mochi keeping you company. " +
-            "Export your usage with the Klaude scripts on your computer, then import the file here. Nothing is synced automatically.")
-        button(body, "Import Claude file") { pickFile(REQUEST_CLAUDE) }
+            "Sign in to Claude and the numbers stay up to date by themselves, straight from Anthropic with no server in between.")
+        button(body, "Sign in with Claude", run = ::signIn)
+        button(body, "Use an OAuth token", primary = false, run = ::askToken)
+        paragraph("Codex has no sign-in: export its usage with the Klaude script on your computer and import the file.")
         button(body, "Import Codex file", primary = false) { pickFile(REQUEST_CODEX) }
+        button(body, "Import Claude file instead", quiet = true) { pickFile(REQUEST_CLAUDE) }
         button(footer, "Open Claude usage", run = ::openClaudeUsage)
         button(footer, "Set up widget", primary = false) { show(Screen.PREVIEW) }
         add(footer, label(getString(R.string.app_name), 12, R.color.klaude_muted), 8)
@@ -205,28 +216,46 @@ class MainActivity : Activity() {
 
         val now = Instant.now()
         val disconnected = Prefs.disconnected(this)
+        val live = ClaudeSync.signedIn(this)
         for (provider in Provider.entries) {
             val usage = Usage.of(this, provider, now)
             val m = WidgetModel.of(usage, now, disconnected)
             val selected = Prefs.provider(this) == provider
-            val title = provider.label + if (selected) " · on widget" else ""
+            val isLive = live && provider == Provider.CLAUDE
+            val plan = if (isLive) ClaudeAccount.plan(this) else null
+            val title = provider.label + (plan?.let { " $it" } ?: "") + (if (isLive) " · live" else "") + if (selected) " · on widget" else ""
+            val outcome = if (isLive) ClaudeSync.lastOutcome(this) else null
             val lines = when {
-                disconnected || !m.available -> "No data yet. Import a ${provider.label} usage file."
-                else -> listOf(
+                disconnected || !m.available -> when {
+                    isLive -> outcome?.message ?: "Fetching your usage…"
+                    provider == Provider.CLAUDE -> "Not signed in. Sign in to Claude, or import a usage file."
+                    else -> "No data yet. Import a Codex usage file."
+                }
+                else -> (listOf(
                     "${m.sessionLabel}: ${m.sessionPercent} · ${m.sessionReset}",
                     "${m.weeklyLabel}: ${m.weeklyPercent} · ${m.weeklyReset}",
-                    when (usage.freshness) {
-                        Freshness.STALE -> "Stale: ${m.updated.lowercase()}. Export again for current numbers."
+                ) + usage.snapshot!!.scoped.map { "${it.label}: ${it.usedPercent}% · " +
+                    com.klaude.widget.resetLabel(it.resetsAt, now).replace("Reset time unavailable", "No current window") } + listOf(
+                    when {
+                        outcome != null && outcome != ClaudeSync.Outcome.OK -> outcome.message
+                        usage.freshness == Freshness.STALE && isLive -> "Stale: ${m.updated.lowercase()}. Refreshing when online."
+                        usage.freshness == Freshness.STALE -> "Stale: ${m.updated.lowercase()}. Export again for current numbers."
                         else -> "Up to date"
                     },
-                    "Last import: " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
-                        .format(java.util.Date.from(usage.snapshot!!.syncedAt)),
-                ).joinToString("\n")
+                    (if (isLive) "Last update: " else "Last import: ") +
+                        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                        .format(java.util.Date.from(usage.snapshot.syncedAt)),
+                )).joinToString("\n")
             }
             card(title, lines)
         }
-        button(body, "Import Claude file") { pickFile(REQUEST_CLAUDE) }
+        ClaudeSync.status(this)?.takeIf { !it.ok }?.let {
+            card("Claude service status", it.description.ifEmpty { "Some Claude services have problems." } + "\nFrom status.claude.com")
+        }
+        if (live) button(body, "Refresh now") { syncLive(force = true) }
+        else button(body, "Sign in with Claude", run = ::signIn)
         button(body, "Import Codex file", primary = false) { pickFile(REQUEST_CODEX) }
+        if (!live) button(body, "Import Claude file", quiet = true) { pickFile(REQUEST_CLAUDE) }
         button(body, "Open Claude usage", quiet = true, run = ::openClaudeUsage)
         button(footer, "Widget appearance") { show(Screen.PREVIEW) }
         button(footer, "Settings", primary = false) { show(Screen.SETTINGS) }
@@ -252,6 +281,25 @@ class MainActivity : Activity() {
 
     private fun settings() {
         title("Settings")
+
+        section("Claude account")
+        when (ClaudeAccount.mode(this)) {
+            null -> {
+                add(body, label("Not signed in. Sign in and Klaude fetches your limits every 15 minutes, and every " +
+                    "minute while the app is open.", 13, R.color.klaude_muted), 8)
+                button(body, "Sign in with Claude", run = ::signIn)
+                button(body, "Use an OAuth token", primary = false, run = ::askToken)
+            }
+            else -> {
+                val how = if (ClaudeAccount.mode(this) == ClaudeAccount.Mode.WEB) "claude.ai" else "an OAuth token"
+                add(body, label("Signed in with $how" + (ClaudeAccount.plan(this)?.let { " · $it" } ?: "") +
+                    ". The sign-in is encrypted on this phone and is only sent to Anthropic.", 13, R.color.klaude_muted), 8)
+                button(body, "Sign out", primary = false, run = ::confirmSignOut)
+            }
+        }
+        add(body, label("Klaude reads the same numbers as claude.ai's usage page. Anthropic does not offer this as a " +
+            "public API, so it can stop working when Claude changes; your last real numbers then stay, marked stale.",
+            12, R.color.klaude_muted), 8)
 
         section("Widget")
         add(body, label("Usage shown", 14, bold = true), 12)
@@ -379,6 +427,79 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---- Claude sign-in and live sync -----------------------------------------------------------
+
+    private fun signIn() {
+        startActivityForResult(Intent(this, SignInActivity::class.java), REQUEST_SIGN_IN)
+    }
+
+    private fun askToken() {
+        val form = column().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        val field = EditText(this).apply {
+            hint = "Token"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        form.addView(field)
+        AlertDialog.Builder(this)
+            .setTitle("Sign in with a token")
+            .setMessage("On your computer, run `claude setup-token` and paste the token here. Klaude uses it only to read your " +
+                "usage from Anthropic, and keeps it encrypted on this phone.")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Sign in") { _, _ ->
+                val token = field.text.toString().trim()
+                field.text.clear()
+                if (token.length !in 20..4096 || token.any { it.isWhitespace() }) { paragraph("That does not look like a token."); return@setPositiveButton }
+                verify(ClaudeAccount.Credential(ClaudeAccount.Mode.TOKEN, token, null))
+            }
+            .show()
+    }
+
+    private fun verify(credential: ClaudeAccount.Credential) {
+        val app = applicationContext
+        paragraph("Checking…")
+        Thread {
+            val outcome = ClaudeSync.verifyAndSave(app, credential)
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (outcome == ClaudeSync.Outcome.OK) { WidgetClock.sync(app, widgetsPlaced()); show(Screen.OVERVIEW) }
+                else { show(screen); paragraph(outcome.message) }
+            }
+        }.start()
+    }
+
+    /** Fetches live numbers in the background and redraws this screen if they changed anything. */
+    private fun syncLive(force: Boolean) {
+        if (syncing || !ClaudeSync.signedIn(this)) return
+        syncing = true
+        val app = applicationContext
+        val shown = screen
+        Thread {
+            val outcome = runCatching { ClaudeSync.sync(app, force) }.getOrNull()
+            runOnUiThread {
+                syncing = false
+                if (!isDestroyed && !isFinishing && outcome != null && screen == shown && shown == Screen.OVERVIEW) show(Screen.OVERVIEW)
+            }
+        }.start()
+    }
+
+    private fun confirmSignOut() {
+        AlertDialog.Builder(this)
+            .setTitle("Sign out of Claude?")
+            .setMessage("Klaude removes the saved sign-in from this phone. Your last numbers stay until you wipe data.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Sign out") { _, _ ->
+                val result = runCatching { ClaudeAccount.signOut(this) }
+                WidgetClock.sync(this, widgetsPlaced())
+                UsageWidget.refreshAsync(this)
+                show(Screen.SETTINGS)
+                if (result.isFailure) paragraph("The sign-in could not be removed. Try again, or use Disconnect / Wipe Data.")
+            }
+            .show()
+    }
+
     // ---- imports -------------------------------------------------------------------------------
 
     private fun pickFile(request: Int) {
@@ -388,6 +509,10 @@ class MainActivity : Activity() {
     @Deprecated("Platform activity result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_SIGN_IN) {
+            if (resultCode == RESULT_OK) { WidgetClock.sync(this, widgetsPlaced()); show(Screen.OVERVIEW) }
+            return
+        }
         val uri = data?.data ?: return
         if (requestCode !in setOf(REQUEST_CLAUDE, REQUEST_CODEX) || resultCode != RESULT_OK || uri.scheme != "content") return
         val app = applicationContext
@@ -517,7 +642,7 @@ class MainActivity : Activity() {
     private fun confirmDisconnect() {
         AlertDialog.Builder(this)
             .setTitle("Disconnect and wipe local data?")
-            .setMessage("This clears saved usage, settings, Mochi's hearts and location, and resets your home-screen widget.")
+            .setMessage("This signs you out and clears saved usage, settings, Mochi's hearts and location, and resets your home-screen widget.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Wipe data") { _, _ ->
                 val result = runCatching { LocalData.disconnect(this) }
@@ -654,5 +779,7 @@ class MainActivity : Activity() {
         const val REQUEST_CLAUDE = 52
         const val REQUEST_CODEX = 53
         const val REQUEST_LOCATION = 61
+        const val REQUEST_SIGN_IN = 55
+        const val LIVE_EVERY_MS = 60_000L
     }
 }

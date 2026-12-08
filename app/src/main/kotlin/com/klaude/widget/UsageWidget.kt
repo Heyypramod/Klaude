@@ -21,6 +21,7 @@ import com.klaude.Usage
 import com.klaude.env.EnvStore
 import com.klaude.pet.PetHost
 import com.klaude.security.SafeLog
+import com.klaude.sync.ClaudeSync
 import com.mochi.android.CanvasRenderer
 import com.mochi.art.ClipLibrary
 import com.mochi.art.Detail
@@ -60,8 +61,10 @@ open class UsageWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = background(context) { app ->
+        WidgetClock.updateSchedule(app, true) // again after a restart: the job is not persisted
         refresh(app)
         if (EnvStore.refreshIfDue(app)) refresh(app)
+        ClaudeSync.sync(app)
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
@@ -70,7 +73,7 @@ open class UsageWidget : AppWidgetProvider() {
     override fun onEnabled(context: Context) = WidgetClock.updateSchedule(context, true)
 
     override fun onDisabled(context: Context) {
-        if (allIds(context, AppWidgetManager.getInstance(context)).isEmpty()) WidgetClock.updateSchedule(context, false)
+        if (allIds(context, AppWidgetManager.getInstance(context)).isEmpty()) WidgetClock.sync(context, widgets = false)
     }
 
     private fun background(context: Context, work: (Context) -> Unit) {
@@ -129,7 +132,11 @@ open class UsageWidget : AppWidgetProvider() {
         internal fun frame(context: Context, event: PetEvent, now: Instant): Frame {
             val disconnected = Prefs.disconnected(context)
             val usage = Usage.current(context, now)
-            val model = WidgetModel.of(usage, now, disconnected)
+            val base = WidgetModel.of(usage, now, disconnected)
+            // A Claude incident shows on the status line; anything else stays quiet.
+            val issue = if (usage.provider == com.klaude.usage.Provider.CLAUDE && !disconnected)
+                ClaudeSync.status(context)?.takeIf { !it.ok } else null
+            val model = if (issue != null) base.copy(status = base.status + " · Service issue") else base
             val plan = if (disconnected) null else PetHost.send(context, event, now)
             val sky = if (Prefs.ambient(context)) EnvStore.sky(context, now) else null
             return Frame(model, plan, plan?.hearts ?: PetHost.hearts(context, now), sky, now)

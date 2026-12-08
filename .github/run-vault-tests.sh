@@ -39,7 +39,7 @@ for f in $(a shell run-as com.klaude ls files/captures | tr -d '\r'); do
 done
 
 grep -qx 'INSTRUMENTATION_CODE: -1' <<< "$output"
-test "$(grep -c '^PASS ' <<< "$output")" -eq 10
+test "$(grep -c '^PASS ' <<< "$output")" -eq 11
 if grep -q '^FAIL ' <<< "$output"; then exit 1; fi
 
 # ---- App screenshots and a screen recording ------------------------------------------------------

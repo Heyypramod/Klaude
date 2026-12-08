@@ -82,10 +82,11 @@ object Redact {
         Regex("sk-ant-[A-Za-z0-9_\\-]{8,}"),
         Regex("sk-[A-Za-z0-9_\\-]{16,}"),
         Regex("(?i)bearer\\s+[A-Za-z0-9._~+/\\-]+=*"),
-        Regex("(?i)(session[_-]?key|access[_-]?token|refresh[_-]?token|api[_-]?key|token|cookie|authorization|password)" +
+        Regex("(?i)(session[_-]?key|cf_clearance|__cf_bm|access[_-]?token|refresh[_-]?token|api[_-]?key|token|cookie|authorization|password)" +
             "([\"']?\\s*[:=]\\s*[\"']?)[^\"'\\s,;}]+"),
         Regex("eyJ[A-Za-z0-9_\\-]{10,}\\.[A-Za-z0-9_\\-]{10,}\\.[A-Za-z0-9_\\-]{10,}"), // JWT
         Regex("\\b[A-Fa-f0-9]{40,}\\b"),
+        Regex("(?i)\\b(cookie|set-cookie)\\s*:[^\\n]*"), // a whole cookie header line
     )
 
     fun text(s: String): String {

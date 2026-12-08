@@ -9,10 +9,12 @@ import android.content.Context
 import com.klaude.env.EnvStore
 import com.klaude.security.LocalData
 import com.klaude.security.SafeLog
+import com.klaude.sync.ClaudeSync
 
 /**
- * A 15-minute inexact job while a widget is placed: refreshes the reset countdowns, Mochi's
- * baseline (time of day, sleep, hearts) and, when a location is set, the hourly weather.
+ * A 15-minute inexact job while a widget is placed or you are signed in: fetches live Claude usage,
+ * refreshes the reset countdowns, Mochi's baseline (time of day, sleep, hearts) and, when a location
+ * is set, the hourly weather.
  */
 class WidgetClock : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
@@ -20,7 +22,8 @@ class WidgetClock : JobService() {
         Thread {
             try {
                 EnvStore.refreshIfDue(app)
-                UsageWidget.refresh(app)
+                // Signed in: fetch live numbers (this also redraws). Otherwise just redraw.
+                if (ClaudeSync.sync(app) == null) UsageWidget.refresh(app)
             } catch (e: Exception) {
                 SafeLog.warn("Scheduled refresh failed", e)
             } finally {
@@ -39,9 +42,14 @@ class WidgetClock : JobService() {
             if (!enabled) {
                 scheduler.cancel(id)
             } else if (scheduler.getPendingJob(id) == null) {
+                // Not persisted (no boot permission): after a restart, a placed widget's first update or opening
+                // the app schedules it again.
                 scheduler.schedule(JobInfo.Builder(id, ComponentName(context, WidgetClock::class.java))
                     .setPeriodic(15 * 60 * 1000L).setPersisted(false).build())
             }
         }
+
+        /** Signed in or a widget placed: keep the 15-minute job (Android's shortest period). */
+        internal fun sync(context: Context, widgets: Boolean) = updateSchedule(context, widgets || ClaudeSync.signedIn(context))
     }
 }

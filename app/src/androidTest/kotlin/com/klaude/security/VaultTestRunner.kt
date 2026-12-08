@@ -18,6 +18,9 @@ import com.klaude.R
 import com.klaude.env.EnvStore
 import com.klaude.music.MusicState
 import com.klaude.pet.PetHost
+import com.klaude.sync.ClaudeAccount
+import com.klaude.sync.ClaudeSync
+import com.klaude.usage.ClaudeLive
 import com.klaude.usage.Freshness
 import com.klaude.usage.Provider
 import com.klaude.usage.ProviderUsage
@@ -76,6 +79,7 @@ class VaultTestRunner : Instrumentation() {
             "credentialsNeverReachWidgetOrLogs" to { credentials(context, vault) },
             "providerFreshnessStates" to { freshness(context) },
             "themeComesFromSettingNotClock" to { theme(context) },
+            "liveSignInEncryptedAndSignOutClears" to { liveSignIn(context, vault) },
         )
         val report = StringBuilder()
         var failed = false
@@ -405,6 +409,69 @@ class VaultTestRunner : Instrumentation() {
         val log = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-s", "Klaude:W")).inputStream.bufferedReader().readText()
         check("Synthetic failure" in log) { "Log line not found" }
         check(secrets.none { it in log }) { "Secret reached the log" }
+    }
+
+    /**
+     * The live Claude sign-in: stored only encrypted, never in preferences, widget text or logs; the usage it
+     * fetches reaches the widget (including per-model limits and a not-yet-started window); sign-out removes
+     * the credential and the WebView's cookies. No network: the server's answer is a recorded shape.
+     */
+    private fun liveSignIn(context: Context, vault: LocalVault) {
+        val sessionKey = "sk-ant-sid01-TestOnlyNotARealSession0123456789"
+        val cookies = "sessionKey=$sessionKey; cf_clearance=TestOnlyClearance987654321"
+        check(ClaudeSync.sync(context, force = true) == null) { "Synced while signed out" }
+        ClaudeAccount.save(context, ClaudeAccount.Credential(ClaudeAccount.Mode.WEB, cookies, "aaaa-1111-bbbb"))
+        ClaudeAccount.setPlan(context, "Pro")
+        val back = ClaudeAccount.read(context)!!
+        check(back.mode == ClaudeAccount.Mode.WEB && back.secret == cookies && back.org == "aaaa-1111-bbbb")
+        check(sessionKey !in back.toString())
+        // At rest: the vault file is ciphertext, and no preferences file holds the secret.
+        val raw = File(context.noBackupFilesDir, "vault/credential").readBytes().decodeToString()
+        check(sessionKey !in raw && "sessionKey" !in raw && "cf_clearance" !in raw) { "Credential stored in clear" }
+        val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
+        prefsDir.listFiles().orEmpty().forEach { f -> check(sessionKey !in f.readText()) { "Secret in ${f.name}" } }
+
+        val now = Instant.now()
+        fun iso(seconds: Long) = java.time.OffsetDateTime.ofInstant(now.plusSeconds(seconds), java.time.ZoneOffset.UTC).toString()
+        val answer = """{"five_hour":{"utilization":42.4,"resets_at":"${iso(7200)}"},"seven_day":{"utilization":18,"resets_at":"${iso(300000)}"},
+            "seven_day_oauth_apps":null,"seven_day_fable":{"utilization":0,"resets_at":null},"seven_day_opus":{"utilization":7,"resets_at":"${iso(300000)}"}}"""
+        QuotaImport.saveLive(context, ClaudeLive.parseUsage(answer, now))
+        connect(context)
+        val usage = com.klaude.Usage.of(context, Provider.CLAUDE)
+        check(usage.freshness == Freshness.FRESH)
+        val snap = usage.snapshot!!
+        check(snap.windows[QuotaPeriod.SESSION]!!.usedPercent == 42 && snap.windows[QuotaPeriod.WEEKLY]!!.usedPercent == 18)
+        check(snap.scoped.map { it.label } == listOf("Fable · weekly", "Opus · weekly")) { snap.scoped.toString() }
+        check(snap.scoped[0].resetsAt == null)
+        val frame = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
+        check(frame.model.sessionPercent == "42%") { frame.model.toString() }
+        runOnMainSync {
+            for (size in listOf("square", "wide", "large")) {
+                val shown = texts(render(context, size, Prefs.ThemeMode.LIGHT, false, frame)).joinToString("\n")
+                check(sessionKey !in shown && "sessionKey" !in shown && "cf_clearance" !in shown)
+            }
+        }
+        SafeLog.warn("Synthetic sync failure Cookie: $cookies", IllegalStateException("sessionKey=$sessionKey"))
+        Thread.sleep(300)
+        val log = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-s", "Klaude:W")).inputStream.bufferedReader().readText()
+        check("Synthetic sync failure" in log) { "Log line not found" }
+        check(sessionKey !in log && "TestOnlyClearance" !in log) { "Secret reached the log" }
+
+        // Sign-out: credential and WebView cookies go; the last numbers stay until a wipe.
+        runOnMainSync { android.webkit.CookieManager.getInstance().setCookie("https://claude.ai", "sessionKey=$sessionKey") }
+        ClaudeAccount.signOut(context)
+        check(ClaudeAccount.read(context) == null && !ClaudeSync.signedIn(context))
+        check(!File(context.noBackupFilesDir, "vault/credential").exists())
+        check(ClaudeAccount.plan(context) == null)
+        Thread.sleep(500)
+        var cookie: String? = "unset"
+        runOnMainSync { cookie = android.webkit.CookieManager.getInstance().getCookie("https://claude.ai") }
+        check(cookie.isNullOrEmpty() || "sessionKey" !in cookie!!) { "Cookie left after sign-out" }
+        check(QuotaImport.read(context) != null)
+        // A wipe removes a credential too.
+        ClaudeAccount.save(context, ClaudeAccount.Credential(ClaudeAccount.Mode.TOKEN, "sk-ant-oat01-TestOnlyToken0123456789abcdef", null))
+        LocalData.disconnect(context)
+        check(ClaudeAccount.read(context) == null && vault.read(LocalVault.Entry.CREDENTIAL) == LocalVault.Read.Missing)
     }
 
     private fun freshness(context: Context) {

@@ -25,6 +25,8 @@ enum class Connection { CONNECTED, OFFLINE, EXPIRED }
 data class UsageSnapshot(
     val windows: Map<QuotaPeriod, QuotaWindow>,
     val syncedAt: Instant,
+    /** Extra weekly limits scoped to one model ("Fable · weekly"), when the provider reports them. */
+    val scoped: List<QuotaWindow> = emptyList(),
 )
 
 data class UsageState(
