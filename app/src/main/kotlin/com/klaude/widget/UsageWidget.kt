@@ -39,7 +39,7 @@ class LargeWidget : UsageWidget()
  * The home-screen widget (spec §13): provider and hearts, the large session percentage, Clawd
  * standing on the session bar in front of a quiet sky, and the weekly meter. RemoteViews cannot
  * animate cheaply, so each update draws one still pose; updates are driven by events (a tap, new
- * data, music, a quota reset alarm) plus the system's 30-minute refresh and a 15-minute job.
+ * data, a quota reset alarm) plus the system's 30-minute refresh and a 15-minute job.
  */
 open class UsageWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {

@@ -15,7 +15,6 @@ import com.klaude.Prefs
 import com.klaude.QuotaImport
 import com.klaude.R
 import com.klaude.env.EnvStore
-import com.klaude.music.MusicState
 import com.klaude.pet.PetHost
 import com.klaude.sync.ClaudeAccount
 import com.klaude.sync.ClaudeSync
@@ -142,7 +141,7 @@ class VaultTestRunner : Instrumentation() {
         check(Prefs.of(context).edit().putLong("start", 1).putString("theme", "DARK").commit())
         PetHost.send(context, PetEvent.Hug)
         EnvStore.setManual(context, GeoPoint(51.5, -0.1))
-        MusicState.set(context, true)
+        context.getSharedPreferences("klaude_music", Context.MODE_PRIVATE).edit().putBoolean("playing", true).commit() // left by an older build
         val scheduler = checkNotNull(context.getSystemService(JobScheduler::class.java))
         WidgetClock.updateSchedule(context, true)
         check(scheduler.getPendingJob(LocalData.USAGE_REFRESH_JOB_ID) != null)

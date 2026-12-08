@@ -4,7 +4,6 @@ import android.content.Context
 import com.klaude.Prefs
 import com.klaude.Usage
 import com.klaude.env.EnvStore
-import com.klaude.music.MusicState
 import com.klaude.usage.Freshness
 import com.klaude.usage.ProviderUsage
 import com.klaude.usage.QuotaPeriod
@@ -22,8 +21,8 @@ import java.time.LocalTime
 
 /**
  * Connects the pet behaviour engine to the app: settings from preferences, inputs from the selected
- * provider's real usage, the music listener and the cached weather; state persisted in PetStore.
- * One lock serialises the widget, the app and the music listener.
+ * provider's real usage and the cached weather; state persisted in PetStore.
+ * One lock serialises the widget and the app.
  */
 internal object PetHost {
     private val lock = Any()
@@ -53,7 +52,6 @@ internal object PetHost {
         return PetSettings(
             quiet = p.getBoolean("quiet", false),
             reduceMotion = p.getBoolean("reducedMotion", false) || !p.getBoolean("animation", true),
-            manualMusic = p.getBoolean("music", false),
             happiness = HappinessConfig(
                 decayEnabled = fade(context) == Fade.ON,
                 sleepStart = LocalTime.of(hour("sleepStart", 23), 0),
@@ -72,7 +70,6 @@ internal object PetHost {
     }
 
     fun inputs(context: Context, usage: ProviderUsage, now: Instant): PetInputs = PetInputs(
-        playback = MusicState.playback(context),
         current = quota(usage, QuotaPeriod.SESSION),
         weekly = quota(usage, QuotaPeriod.WEEKLY),
         weather = EnvStore.weatherKind(context, now),

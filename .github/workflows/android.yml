@@ -29,30 +29,21 @@ jobs:
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: Assemble Android APKs
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:assembleDebugAndroidTest
-      # Klaude Lite: the same app without the notification-access service (music detection).
-      - name: Assemble Klaude Lite APK
+      - name: Check the app
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/klaude-debug.apk
-          ./gradlew --no-daemon -Pklaude.lite=true :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk dist/klaude-lite-debug.apk
-          # Put the full debug APK back for the tests below.
-          cp dist/klaude-debug.apk app/build/outputs/apk/debug/app-debug.apk
-      - name: Check the two editions
-        run: |
           aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$aapt" dump badging dist/klaude-debug.apk | grep -E "^package:|^application-label:"
-          "$aapt" dump badging dist/klaude-lite-debug.apk | grep -E "^package:|^application-label:"
           "$aapt" dump badging dist/klaude-debug.apk | grep -q "package: name='com.klaude'"
-          "$aapt" dump badging dist/klaude-lite-debug.apk | grep -q "package: name='com.klaude.lite'"
-          "$aapt" dump xmltree dist/klaude-debug.apk AndroidManifest.xml | grep -q MusicListener
-          if "$aapt" dump xmltree dist/klaude-lite-debug.apk AndroidManifest.xml | grep -q -e MusicListener -e BIND_NOTIFICATION_LISTENER; then
-            echo "Lite still declares notification access"; exit 1
+          # One app, no music detection: no notification-listener service.
+          if "$aapt" dump xmltree dist/klaude-debug.apk AndroidManifest.xml | grep -q -e MusicListener -e BIND_NOTIFICATION_LISTENER; then
+            echo "Notification access is still declared"; exit 1
           fi
-      # Both debug APKs also go into the log as base64, for places that can read logs but not artifacts.
-      - name: Print debug APKs
+      # The debug APK also goes into the log as base64, for places that can read logs but not artifacts.
+      - name: Print debug APK
         run: |
-          for f in klaude-debug.apk klaude-lite-debug.apk; do
+          for f in klaude-debug.apk; do
             sha256sum "dist/$f"
             echo "==BEGIN $f=="; base64 -w 120 "dist/$f"; echo "==END $f=="
           done
@@ -68,7 +59,7 @@ jobs:
         run: cd before && ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Check packaged permissions
         run: |
-          for apk in dist/klaude-debug.apk dist/klaude-lite-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
+          for apk in dist/klaude-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
             permissions="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk")"
             # Network, plus coarse location that is requested only when the user picks "Approximate".
             if grep '^uses-permission' <<< "$permissions" | grep -Fv "name='android.permission.INTERNET'" | grep -Fv "name='android.permission.ACCESS_COARSE_LOCATION'"; then
@@ -111,12 +102,6 @@ jobs:
         with:
           name: klaude-debug-apk
           path: dist/klaude-debug.apk
-          if-no-files-found: error
-      - name: Upload Klaude Lite debug APK
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: klaude-lite-debug-apk
-          path: dist/klaude-lite-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

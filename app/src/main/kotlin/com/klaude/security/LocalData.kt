@@ -4,7 +4,6 @@ import android.app.job.JobScheduler
 import android.content.Context
 import com.klaude.Prefs
 import com.klaude.env.EnvStore
-import com.klaude.music.MusicState
 import com.klaude.pet.PetHost
 import com.klaude.widget.UsageWidget
 
@@ -23,7 +22,7 @@ internal object LocalData {
         val local = runCatching {
             PetHost.clear(context)
             EnvStore.clear(context)
-            MusicState.clear(context)
+            context.getSharedPreferences("klaude_music", Context.MODE_PRIVATE).edit().clear().commit() // older builds
         }
         UsageWidget.showDisconnected(context)
         sample.getOrThrow()

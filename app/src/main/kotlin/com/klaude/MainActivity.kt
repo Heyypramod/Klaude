@@ -21,7 +21,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -32,7 +31,6 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import com.klaude.env.EnvStore
-import com.klaude.music.MusicState
 import com.klaude.pet.PetHost
 import com.klaude.security.LocalData
 import com.klaude.security.SafeLog
@@ -82,7 +80,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        options.edit().remove("enabled").remove("start").remove("provider").apply()
+        options.edit().remove("enabled").remove("start").remove("provider").remove("music").apply()
+        // Music reactions were removed: forget an older build's playback state.
+        getSharedPreferences("klaude_music", MODE_PRIVATE).edit().clear().apply()
         // Codex support was removed: its encrypted usage file from an older build has no reader now.
         java.io.File(noBackupFilesDir, "vault/codex").delete()
         getPreferences(MODE_PRIVATE).edit().remove("started").apply()
@@ -342,12 +342,6 @@ class MainActivity : Activity() {
         row("Sleep hours", "%02d:00 – %02d:00. Clawd rests: a heart lasts 4 hours.".format(start, end), ::pickSleepHours)
         option("Reduced motion", "Hold still poses instead of animating.", "reducedMotion", false, Screen.SETTINGS)
         option("Quiet mode", "Only reactions you start yourself.", "quiet", false, Screen.SETTINGS)
-        option("I'm listening to music", "Clawd breaks out the maracas until you turn this off.", "music", false, Screen.SETTINGS)
-        if (MusicState.available(this)) {
-            val musicOn = MusicState.enabled(this)
-            row("Music detection", if (musicOn) "On. Klaude sees only whether something is playing." else
-                "Off. Let Clawd notice when music plays, without the microphone.", ::explainMusicAccess)
-        }
         button(body, "Clear Clawd's data", quiet = true, destructive = true) {
             PetHost.clear(this); UsageWidget.refreshAsync(this); show(Screen.SETTINGS)
         }
@@ -370,7 +364,7 @@ class MainActivity : Activity() {
 
         section("This build")
         add(body, label(getString(R.string.app_name), 14, bold = true), 8)
-        add(body, label(editionDescription(), 12, R.color.klaude_muted), 6)
+        add(body, label("Version ${packageManager.getPackageInfo(packageName, 0).versionName}. Free and open source.", 12, R.color.klaude_muted), 6)
 
         section("Support us")
         for ((label, url) in listOf(
@@ -385,13 +379,6 @@ class MainActivity : Activity() {
         button(body, "Disconnect / Wipe Data", quiet = true, destructive = true, run = ::confirmDisconnect)
         button(footer, "Done") { show(Screen.OVERVIEW) }
     }
-
-    private fun editionDescription() = if (getString(R.string.edition) == "lite")
-        "Klaude Lite: everything except automatic music detection, so it never asks for notification access. " +
-            "Use \"I'm listening to music\" to make Clawd dance. Pick Lite if Google Play Protect blocks the full app."
-    else
-        "Klaude (full): includes automatic music detection, which needs notification access (Klaude only sees " +
-            "whether something is playing). If Google Play Protect blocks installing it, use Klaude Lite."
 
     // ---- Clawd ---------------------------------------------------------------------------------
 
@@ -594,19 +581,6 @@ class MainActivity : Activity() {
                 show(Screen.SETTINGS)
             }.show()
         }.show()
-    }
-
-    private fun explainMusicAccess() {
-        AlertDialog.Builder(this)
-            .setTitle("Music detection")
-            .setMessage("Android shares which media is playing only with apps you allow under Notification access. " +
-                "Klaude uses that access only to see whether something is playing. It does not read song titles or your " +
-                "notifications, and it never uses the microphone. You can turn it off there at any time.")
-            .setNegativeButton("Not now", null)
-            .setPositiveButton("Open settings") { _, _ ->
-                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            }
-            .show()
     }
 
     private fun pickLocationMode(mode: EnvStore.Mode) {

@@ -1,8 +1,0 @@
-<!-- Klaude Lite: no notification access. Music detection is left out; the manual "I'm listening to music"
-     switch still works. Sideloaded apps that can ask for notification access are often blocked by Play Protect. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-    <application>
-        <service android:name="com.klaude.music.MusicListener" tools:node="remove" />
-    </application>
-</manifest>
