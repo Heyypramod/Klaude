@@ -22,12 +22,12 @@ The 16 moods (neutral, happy, loved, excited, curious, surprised, focused, chill
 | `missing_glance` (Missing the user) | idle | one-shot | 2.4 s | Returning after ≥ 8 h away (gentle, once) |
 | `wake_up` (Wake up) | morning | transition | 2.2 s | First tap while asleep; sleep ends |
 | `stretch` (Stretch) | morning | one-shot | 1.8 s | Idle activity (morning) |
-| `coffee_sip` (Drink coffee) | morning | one-shot | 3.2 s | First tap of the morning; Coffee button (+¼ heart) |
+| `coffee_sip` (Drink coffee) | morning | one-shot | 3.2 s | First tap of the morning (+¼ heart) |
 | `yawn` (Yawn) | morning | one-shot | 1.8 s | Idle activity (evening/morning) |
 | `brush_teeth` (Brush teeth) | morning | one-shot | 3.0 s | Idle activity (morning) |
 | `breakfast` (Eat breakfast) | morning | one-shot | 3.0 s | Idle activity (morning) |
 | `water_plants` (Water plants) | morning | one-shot | 3.2 s | Idle activity (morning) |
-| `open_laptop` (Open laptop) | coding | transition | 0.9 s | Coding starts (Focus on) |
+| `open_laptop` (Open laptop) | coding | transition | 0.9 s | Coding starts |
 | `typing` (Type on laptop) | coding | loop | 1.2 s | Coding loop (variant every 40 s) |
 | `reading_docs` (Read documentation) | coding | loop | 3.6 s | Coding loop variant |
 | `thinking` (Think) | coding | loop | 3.0 s | Coding loop variant |
@@ -63,7 +63,7 @@ The 16 moods (neutral, happy, loved, excited, curious, surprised, focused, chill
 | `windy_scarf` (Wear a scarf) | weather | loop | 1.6 s | Windy baseline |
 | `wind_react` (React to wind) | weather | one-shot | 1.2 s | Wind starts |
 | `sunbathing` (Sunbathe) | weather | loop | 4.0 s | Idle activity (clear day) |
-| `coke_sip` (Drink Diet Coke) | celebration | one-shot | 3.0 s | Diet Coke button (+½ heart) |
+| `coke_sip` (Drink Diet Coke) | celebration | one-shot | 3.0 s | Not reachable in the app (no ClawdMoji art) |
 | `coke_raise` (Raise the can) | celebration | one-shot | 1.6 s | Celebration pool |
 | `happy_jump` (Happy jump) | celebration | one-shot | 1.2 s | "Good job" |
 | `confetti` (Confetti celebration) | celebration | one-shot | 2.0 s | Weekly window resets |

@@ -230,13 +230,9 @@ class MainActivity : Activity() {
         actions(listOf(
             "Pet" to { pet(PetEvent.Stroke) }, "Play" to { pet(PetEvent.Play) }, "Hug" to { pet(PetEvent.Hug) },
         ))
-        val focusing = PetHost.focusing(this)
-        actions(listOf(
-            "Coffee" to { pet(PetEvent.Coffee) }, "Diet Coke" to { pet(PetEvent.Celebrate) },
-            (if (focusing) "End focus" else "Focus") to {
-                pet(if (focusing) PetEvent.EndFocus else PetEvent.StartFocus); show(Screen.OVERVIEW)
-            },
-        ))
+        // Coffee, Diet Coke and Focus are gone: ClawdMoji has no art for them. Focus mode left on by an
+        // older build is switched off so Clawd isn't stuck in it.
+        if (PetHost.focusing(this)) pet(PetEvent.EndFocus)
         pet(PetEvent.Resume)
 
         val now = Instant.now()

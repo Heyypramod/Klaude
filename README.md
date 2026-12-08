@@ -13,7 +13,7 @@ An Android home-screen widget for your real **Claude** and **Codex** usage limit
 - **Theme:** System, Light or Dark, chosen in Settings and never from the time of day.
 - **Sizes:** square 2×2, wide 4×2 and large 4×4.
 
-Tap Clawd on the widget to pet him. In the app he is animated and responds to taps, double taps, strokes and long presses, plus Pet, Play, Hug, Coffee, Diet Coke and Focus buttons.
+Tap Clawd on the widget to pet him. In the app he is animated and responds to taps, double taps, strokes and long presses, plus Pet, Play and Hug buttons.
 
 ## Two builds
 
