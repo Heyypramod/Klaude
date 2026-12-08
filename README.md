@@ -14,6 +14,17 @@ An Android home-screen widget for your real **Claude** and **Codex** usage limit
 
 Tap Mochi on the widget to pet him. In the app he is animated and responds to taps, double taps, strokes and long presses, plus Pet, Play, Hug, Coffee, Diet Coke and Focus buttons.
 
+## Two builds
+
+| | **Klaude** | **Klaude Lite** |
+|---|---|---|
+| Live Claude sign-in, widgets, Mochi, hearts, sky, Codex import | ✓ | ✓ |
+| Automatic music detection (Mochi puts on headphones when music plays) | ✓, needs notification access | — (use the "I'm listening to music" switch) |
+| Package | `com.klaude` | `com.klaude.lite` (can be installed next to Klaude) |
+| Google Play Protect | May block a sideloaded install, because the app can ask for notification access | Not expected to be blocked for that reason |
+
+Klaude only uses notification access to see whether something is playing; it never reads notifications or titles. If Play Protect blocks Klaude, install Klaude Lite. Build Lite with `./gradlew -Pklaude.lite=true :app:assembleDebug`. CI builds both (`klaude-debug-apk` and `klaude-lite-debug-apk`).
+
 ## Get your usage onto the widget
 
 ### Claude: sign in (recommended)

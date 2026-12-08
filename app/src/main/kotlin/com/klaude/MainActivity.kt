@@ -331,9 +331,11 @@ class MainActivity : Activity() {
         option("Reduced motion", "Hold still poses instead of animating.", "reducedMotion", false, Screen.SETTINGS)
         option("Quiet mode", "Only reactions you start yourself.", "quiet", false, Screen.SETTINGS)
         option("I'm listening to music", "Mochi puts on headphones until you turn this off.", "music", false, Screen.SETTINGS)
-        val musicOn = MusicState.enabled(this)
-        row("Music detection", if (musicOn) "On. Klaude sees only whether something is playing." else
-            "Off. Let Mochi notice when music plays, without the microphone.", ::explainMusicAccess)
+        if (MusicState.available(this)) {
+            val musicOn = MusicState.enabled(this)
+            row("Music detection", if (musicOn) "On. Klaude sees only whether something is playing." else
+                "Off. Let Mochi notice when music plays, without the microphone.", ::explainMusicAccess)
+        }
         button(body, "Clear Mochi's data", quiet = true) {
             PetHost.clear(this); UsageWidget.refreshAsync(this); show(Screen.SETTINGS)
         }
@@ -354,6 +356,10 @@ class MainActivity : Activity() {
         if (mode == EnvStore.Mode.MANUAL) button(body, "Set location", primary = false, run = ::askManualLocation)
         if (mode == EnvStore.Mode.IP) add(body, label("ipapi.co estimates your area from your IP address.", 12, R.color.klaude_muted), 6)
 
+        section("This build")
+        add(body, label(getString(R.string.app_name), 14, bold = true), 8)
+        add(body, label(editionDescription(), 12, R.color.klaude_muted), 6)
+
         section("Support us")
         for ((label, url) in listOf(
             "PayPal" to "https://www.paypal.me/heyypramod",
@@ -365,6 +371,13 @@ class MainActivity : Activity() {
         button(body, "Disconnect / Wipe Data", quiet = true, run = ::confirmDisconnect)
         button(footer, "Done") { show(Screen.OVERVIEW) }
     }
+
+    private fun editionDescription() = if (getString(R.string.edition) == "lite")
+        "Klaude Lite: everything except automatic music detection, so it never asks for notification access. " +
+            "Use \"I'm listening to music\" to give Mochi headphones. Pick Lite if Google Play Protect blocks the full app."
+    else
+        "Klaude (full): includes automatic music detection, which needs notification access (Klaude only sees " +
+            "whether something is playing). If Google Play Protect blocks installing it, use Klaude Lite."
 
     // ---- Mochi ---------------------------------------------------------------------------------
 

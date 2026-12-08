@@ -2,6 +2,11 @@ plugins {
     id("com.android.application") version "8.8.2"
     id("org.jetbrains.kotlin.android") version "2.1.10"
 }
+// Two editions from the same sources: the full app, and Lite (-Pklaude.lite=true) without the
+// notification-access service used for music detection. A property, not product flavours, so the
+// locked dependency configurations stay the same.
+val lite = providers.gradleProperty("klaude.lite").map { it == "true" }.getOrElse(false)
+
 android {
     namespace = "com.klaude"
     compileSdk = 35
@@ -12,6 +17,19 @@ android {
         versionCode = 3
         versionName = "0.3.0"
         testInstrumentationRunner = "com.klaude.security.VaultTestRunner"
+        if (lite) {
+            applicationIdSuffix = ".lite"
+            resValue("string", "app_name", "Klaude Lite - The Usage Tracker")
+            resValue("string", "edition", "lite")
+        } else {
+            resValue("string", "app_name", "Klaude - The Usage Tracker")
+            resValue("string", "edition", "full")
+        }
+    }
+    if (lite) {
+        // Build-type manifests win over main: this one removes the music listener service.
+        sourceSets["debug"].manifest.srcFile("src/lite/AndroidManifest.xml")
+        sourceSets["release"].manifest.srcFile("src/lite/AndroidManifest.xml")
     }
     sourceSets["main"].java.srcDir("../core/src/main/kotlin")
     // Mochi (character, behaviour, environment) is vendored from its own repository; see tools/sync_mochi.sh.

@@ -64,7 +64,13 @@ class MusicListener : NotificationListenerService() {
 internal object MusicState {
     private const val FILE = "klaude_music"
 
+    /** False in Klaude Lite, which is built without the notification-access service. */
+    fun available(context: Context): Boolean = runCatching {
+        context.packageManager.getServiceInfo(ComponentName(context, MusicListener::class.java), 0); true
+    }.getOrDefault(false)
+
     fun enabled(context: Context): Boolean {
+        if (!available(context)) return false
         val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
         val me = ComponentName(context, MusicListener::class.java)
         return flat.split(':').any { ComponentName.unflattenFromString(it) == me }

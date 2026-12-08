@@ -9,4 +9,5 @@
     <color name="klaude_meter_track">#DDD3CC</color>
     <color name="klaude_meter_fill">#D97757</color>
     <color name="widget_card">#FBF7F2</color>
+    <color name="klaude_icon_background">#FAEFE4</color>
 </resources>
