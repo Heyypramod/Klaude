@@ -22,6 +22,7 @@ internal object LocalData {
         val local = runCatching {
             PetHost.clear(context)
             EnvStore.clear(context)
+            com.klaude.update.Updates.clear(context)
             context.getSharedPreferences("klaude_music", Context.MODE_PRIVATE).edit().clear().commit() // older builds
         }
         UsageWidget.showDisconnected(context)

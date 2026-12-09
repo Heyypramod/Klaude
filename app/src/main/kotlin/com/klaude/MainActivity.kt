@@ -47,6 +47,7 @@ import com.klaude.widget.WidgetModel
 import com.klaude.clawd.ClawdSprites
 import com.klaude.clawd.ClawdView
 import com.klaude.ui.MeterView
+import com.klaude.update.Updates
 import com.mochi.engine.PetEvent
 import com.mochi.engine.RenderPlan
 import com.mochi.env.GeoPoint
@@ -66,6 +67,10 @@ class MainActivity : Activity() {
     private var locationDenied = false
     private var syncing = false
     private var mochi: ClawdView? = null
+    /** The Updates part of Settings, refilled in place when a check finishes (re-showing would scroll to the top). */
+    private var updateBox: LinearLayout? = null
+    private var updateMessage: String? = null
+    private var checkingUpdates = false
     private val handler = Handler(Looper.getMainLooper())
     private val tick = Runnable { pet(PetEvent.Tick) }
     private val liveTick = object : Runnable { override fun run() { syncLive(force = false); handler.postDelayed(this, LIVE_EVERY_MS) } }
@@ -102,6 +107,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Once a day at most, while "Check automatically" is on: ask GitHub for a newer release.
+        if (!checkingUpdates && Updates.due(this, System.currentTimeMillis())) checkUpdates(quiet = true)
         if (screen == Screen.OVERVIEW) pet(PetEvent.Resume)
         handler.removeCallbacks(liveTick)
         handler.post(liveTick)
@@ -132,6 +139,7 @@ class MainActivity : Activity() {
         screen = next
         group = null
         mochi = null
+        updateBox = null
         handler.removeCallbacks(tick)
         val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_NO
         window.decorView.systemUiVisibility = if (light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
@@ -220,6 +228,10 @@ class MainActivity : Activity() {
 
     private fun overview() {
         title("Your usage")
+        Updates.known(this)?.let { release ->
+            row("Klaude ${release.version} is available", "Tap to download it, then open the file to install.") { download(release) }
+            group = null
+        }
         val view = ClawdView(this).apply {
             contentDescription = "Clawd. Tap, double-tap, stroke or long-press to interact."
             onPetEvent = { event -> pet(event) }
@@ -364,7 +376,17 @@ class MainActivity : Activity() {
 
         section("This build")
         add(body, label(getString(R.string.app_name), 14, bold = true), 8)
-        add(body, label("Version ${packageManager.getPackageInfo(packageName, 0).versionName}. Free and open source.", 12, R.color.klaude_muted), 6)
+        add(body, label("Version ${Updates.current(this)}. Free and open source.", 12, R.color.klaude_muted), 6)
+
+        section("Updates")
+        val box = column()
+        add(body, box, 8)
+        updateBox = box
+        fillUpdates()
+        group = null
+        option("Check automatically", "Once a day when you open Klaude. Klaude asks GitHub for the latest release; " +
+            "nothing about you or your account is sent.", Updates.AUTO_KEY, true, Screen.SETTINGS)
+        group = null
 
         section("Support us")
         for ((label, url) in listOf(
@@ -379,6 +401,56 @@ class MainActivity : Activity() {
         button(body, "Disconnect / Wipe Data", quiet = true, destructive = true, run = ::confirmDisconnect)
         button(footer, "Done") { show(Screen.OVERVIEW) }
     }
+
+    // ---- Updates -------------------------------------------------------------------------------
+
+    /** Status line, and a download or check button, in Settings' Updates part. */
+    private fun fillUpdates() {
+        val box = updateBox ?: return
+        box.removeAllViews()
+        val release = Updates.known(this)
+        val checked = Updates.lastChecked(this)
+        val status = when {
+            checkingUpdates -> "Checking for updates…"
+            release != null -> "Klaude ${release.version} is available. You have ${Updates.current(this)}."
+            updateMessage != null -> updateMessage!!
+            checked > 0 -> "You're up to date. Last checked " +
+                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(checked)) + "."
+            else -> "Klaude hasn't checked for updates yet."
+        }
+        box.addView(label(status, 13, R.color.klaude_muted))
+        if (release != null) {
+            add(box, action("Download Klaude ${release.version}", primary = true) { download(release) }, 10, dp(50))
+            add(box, label("Your browser downloads the APK. Open it to install: it replaces this version and keeps your " +
+                "sign-in, settings and hearts.", 12, R.color.klaude_muted), 8)
+        }
+        add(box, action(if (checkingUpdates) "Checking…" else "Check for updates", primary = false) {
+            if (!checkingUpdates) checkUpdates(quiet = false)
+        }.apply { isEnabled = !checkingUpdates; alpha = if (checkingUpdates) 0.6f else 1f }, 10, dp(50))
+    }
+
+    /** Asks GitHub for the latest release off the main thread. Quiet checks only speak up when there is an update. */
+    private fun checkUpdates(quiet: Boolean) {
+        checkingUpdates = true
+        if (!quiet) { updateMessage = null; fillUpdates() }
+        Thread {
+            val result = runCatching { Updates.check(applicationContext) }
+                .getOrElse { Updates.Result.Failed("Couldn't check for updates.") }
+            runOnUiThread {
+                checkingUpdates = false
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                updateMessage = when (result) {
+                    is Updates.Result.Failed -> result.reason
+                    is Updates.Result.UpToDate -> null
+                    is Updates.Result.Available -> null
+                }
+                if (screen == Screen.SETTINGS) fillUpdates()
+                else if (result is Updates.Result.Available && screen == Screen.OVERVIEW) show(Screen.OVERVIEW)
+            }
+        }.start()
+    }
+
+    private fun download(release: Updates.Release) = openPage(release.apkUrl ?: release.pageUrl)
 
     // ---- Clawd ---------------------------------------------------------------------------------
 

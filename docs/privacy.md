@@ -6,6 +6,7 @@
 | Claude sign-in (claude.ai session cookies, or an OAuth token you pasted) | Same encrypted vault, entry `credential`. The sign-in page's cookies are removed from the WebView once captured | Sent only to Anthropic (claude.ai, api.anthropic.com) to read your usage |
 | Plan name ("Pro", "Max 20x") | Private SharedPreferences | No |
 | Nothing (public request) | — | status.claude.com is asked for the service status; no account data is sent |
+| Nothing (public request) | — | api.github.com is asked for the latest Klaude release when you check for updates (by hand, or once a day if "Check automatically" is on). No account data is sent; GitHub sees your IP address. The APK is downloaded by your browser |
 | Settings, pet state, cached rounded location and weather | Private SharedPreferences | No (backup is disabled) |
 | Rounded location (0.1°) | — | Sent to Open-Meteo for weather. In IP mode, ipapi.co sees your IP address |
 
@@ -23,6 +24,6 @@
 
 **No notification access.** Klaude does not react to music and declares no notification-listener service; CI fails the build if one appears.
 
-**Wipe:** "Disconnect / Wipe Data" deletes the vault and its key, settings, pet state, location and weather cache (and music state left by an older build). It also cancels the background job.
+**Wipe:** "Disconnect / Wipe Data" deletes the vault and its key, settings, pet state, location and weather cache, the last update check (and music state left by an older build). It also cancels the background job.
 
 **Tests:** device tests `liveSignInEncryptedAndSignOutClears`, `credentialsNeverReachWidgetOrLogs`, `widgetBoundaryAndPermissions` and `disconnectWipesLocalData`.
