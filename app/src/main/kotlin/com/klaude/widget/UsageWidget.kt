@@ -105,10 +105,10 @@ open class UsageWidget : AppWidgetProvider() {
                 val o = manager.getAppWidgetOptions(id)
                 val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 300
                 val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 150
-                val layout = when {
-                    w <= 175 -> R.layout.widget_square
-                    h >= 215 -> R.layout.widget_large
-                    else -> R.layout.usage_widget
+                val layout = when (WidgetShape.of(w, h)) {
+                    WidgetShape.SQUARE -> R.layout.widget_square
+                    WidgetShape.LARGE -> R.layout.widget_large
+                    WidgetShape.WIDE -> R.layout.usage_widget
                 }
                 manager.updateAppWidget(id, views(app, layout, w, h, frame, Prefs.themeMode(app), interactive = true))
             }
@@ -308,7 +308,9 @@ open class UsageWidget : AppWidgetProvider() {
         private fun sizes(layout: Int, w: Int, h: Int, pad: Int): Triple<Int, Int, Int> = when (layout) {
             R.layout.widget_square -> Triple(w - 2 * pad, h - 2 * pad - 52, 40)
             R.layout.widget_large -> Triple(w - 2 * pad, h - 2 * pad - 104, 58)
-            else -> (h - 2 * pad).coerceIn(72, 150).let { Triple(it, it, 46) }
+            // Wide: the tile fills the height and is at most square, leaving the text about 150 dp. On a tall
+            // 4×2 cell (224 dp on a Pixel-size phone) it becomes a portrait picture instead of a stretched one.
+            else -> Triple(minOf(h - 2 * pad, w - 2 * pad - 162).coerceIn(72, 200), h - 2 * pad, 46)
         }.let { (sw, sh, hw) -> Triple(sw.coerceAtLeast(60), sh.coerceAtLeast(48), hw) }
 
         private fun scale(widthDp: Int, density: Float) = minOf(density, MAX_BITMAP_W / widthDp)

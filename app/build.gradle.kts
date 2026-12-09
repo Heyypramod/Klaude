@@ -10,8 +10,8 @@ android {
         applicationId = "com.klaude"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
         testInstrumentationRunner = "com.klaude.security.VaultTestRunner"
         resValue("string", "app_name", "Klaude - The Usage Tracker")
     }

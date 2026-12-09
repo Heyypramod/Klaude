@@ -179,16 +179,20 @@ class VaultTestRunner : Instrumentation() {
     private fun connect(context: Context) = check(Prefs.of(context).edit().remove("disconnected").commit())
 
     private fun render(context: Context, size: String, mode: Prefs.ThemeMode, night: Boolean, frame: UsageWidget.Frame): View {
-        val config = android.content.res.Configuration(context.resources.configuration)
-        config.uiMode = (config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
-            (if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
-        config.densityDpi = 420 // a typical phone, so captures are sharp whatever the emulator's density
-        val themed = context.createConfigurationContext(config)
         val (layout, w, h) = when (size) {
             "square" -> Triple(R.layout.widget_square, 158, 158)
             "large" -> Triple(R.layout.widget_large, 318, 318)
             else -> Triple(R.layout.usage_widget, 318, 158)
         }
+        return renderAt(context, layout, w, h, mode, night, frame)
+    }
+
+    private fun renderAt(context: Context, layout: Int, w: Int, h: Int, mode: Prefs.ThemeMode, night: Boolean, frame: UsageWidget.Frame): View {
+        val config = android.content.res.Configuration(context.resources.configuration)
+        config.uiMode = (config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            (if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+        config.densityDpi = 420 // a typical phone, so captures are sharp whatever the emulator's density
+        val themed = context.createConfigurationContext(config)
         val view = UsageWidget.views(themed, layout, w, h, frame, mode, false).apply(themed, FrameLayout(themed))
         val density = themed.resources.displayMetrics.density
         val pw = (w * density).toInt(); val ph = (h * density).toInt()
@@ -266,6 +270,19 @@ class VaultTestRunner : Instrumentation() {
                     }
                     save(context, view, "$size-$theme-$state")
                     if (state == "fresh") save(context, view, "$size-$theme") // the names earlier releases used
+                }
+                // The size a Pixel-size phone's launcher gives a 4×2 widget (358 × 224 dp, measured from the
+                // pinned widget in CI): it must get the wide layout with a full-height picture, not a strip.
+                if (state == "fresh") for ((theme, night) in listOf("light" to false, "dark" to true)) {
+                    check(com.klaude.widget.WidgetShape.of(358, 224) == com.klaude.widget.WidgetShape.WIDE)
+                    val view = renderAt(context, R.layout.usage_widget, 358, 224, if (night) Prefs.ThemeMode.DARK else Prefs.ThemeMode.LIGHT, night, frame)
+                    val d = view.resources.displayMetrics.density
+                    val stage = view.findViewById<View>(R.id.stage)!!
+                    check(stage.height >= (190 * d).toInt() && stage.width >= (150 * d).toInt()) { "4×2 tile ${stage.width / d}×${stage.height / d} dp" }
+                    val room = view.findViewById<TextView>(R.id.widget_room)!!
+                    for (t in listOf(view.findViewById<TextView>(R.id.widget_greeting)!!, room)) if (t.visibility == View.VISIBLE)
+                        check(t.layout == null || t.layout.getEllipsisCount(0) == 0) { "4×2: '${t.text}' was cut" }
+                    save(context, view, "wide-4x2-$theme")
                 }
                 // System theme: on Android 12+ both versions travel with the widget and the launcher picks.
                 for (night in listOf(false, true)) save(context, render(context, "wide", Prefs.ThemeMode.SYSTEM, night, frame),
