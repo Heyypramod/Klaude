@@ -13,8 +13,13 @@ a() {
 }
 shot() { a wait-for-device; a exec-out screencap -p > "captures/$1.png" && echo "captured $1" || echo "capture failed: $1"; }
 tap_text() {
-  a shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || return 1
-  a exec-out cat /sdcard/ui.xml > /tmp/ui.xml || return 1
+  # uiautomator waits for an idle screen, which Clawd's animation rarely gives: retry a few times.
+  local i ok=
+  for i in 1 2 3 4 5; do
+    a shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && a exec-out cat /sdcard/ui.xml > /tmp/ui.xml && grep -q "$1" /tmp/ui.xml && { ok=1; break; }
+    sleep 2
+  done
+  [ -n "$ok" ] || return 1
   local xy
   xy=$(python3 - "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
