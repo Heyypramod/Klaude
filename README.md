@@ -19,6 +19,8 @@ Tap Clawd on the widget to pet him. In the app he is animated and responds to ta
 
 The three widgets (wide 4×2, square 2×2, large 4×4) use Material 3 colour roles. On Android 12+ they take your wallpaper's dynamic colours and the launcher's corner radii; before that they use Klaude's own coral Material 3 scheme. The System theme follows dark mode by itself; Light and Dark fix it. Long-press a placed widget and choose its settings to change its appearance.
 
+Next to the Claude logo, a serif line greets you by the time of day and says how much room you have, e.g. *Late night, plenty left*. The second half follows the fuller of your 5-hour and weekly limits (plenty left, over halfway, running low, almost at your limit, limit reached) and disappears while numbers are stale or missing.
+
 ## Get your usage onto the widget
 
 ### Claude: sign in (recommended)
@@ -50,7 +52,7 @@ Copy the file to your phone privately, then use **Import Claude file** in Klaude
 
 The live-usage sign-in and the endpoint parsing are adapted from [clawd-usage-android](https://github.com/david-x3d/clawd-usage-android) (MIT, © 2026 Venger Sergey and David). Its licence is shipped in `app/src/main/assets/licenses/clawd-usage-MIT.txt`. Klaude's design and widgets are its own.
 
-All text in the app and widgets is set in [Inter](https://github.com/rsms/inter) (SIL Open Font License 1.1, © 2016 The Inter Project Authors), shipped in `app/src/main/assets/licenses/Inter-OFL.txt`. Apple's SF Pro is not used: its licence forbids embedding it in an app or using it outside Apple platforms.
+The line after the Claude logo on the widgets ("Late night, plenty left") is set in [Newsreader](https://github.com/productiontype/Newsreader) (SIL Open Font License 1.1, © 2020 The Newsreader Project Authors), shipped in `app/src/main/assets/licenses/Newsreader-OFL.txt`; Klim's Tiempos is a paid font that can't be shipped in an open-source app. All other text in the app and widgets is set in [Inter](https://github.com/rsms/inter) (SIL Open Font License 1.1, © 2016 The Inter Project Authors), shipped in `app/src/main/assets/licenses/Inter-OFL.txt`. Apple's SF Pro is not used: its licence forbids embedding it in an app or using it outside Apple platforms.
 
 Clawd's pixel art and animations come from [ClawdMoji](https://github.com/afspies/ClawdMoji) (MIT, © 2026 afspies and contributors: victor-bajanov, Nitjsefnie, aelliott-sol, martina-sol). `tools/clawd/make_sprites.py` turns a ClawdMoji checkout into the app's sprite strips; the everyday poses (idle, walk, sleep, hop, look, happy, wave) are drawn from ClawdMoji's grid and helpers. Its licence is shipped in `app/src/main/assets/licenses/clawdmoji-MIT.txt`.
 

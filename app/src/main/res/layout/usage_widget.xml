@@ -29,6 +29,11 @@
                 android:gravity="center_vertical" android:orientation="horizontal">
                 <ImageView android:id="@+id/widget_logo" android:layout_width="18dp" android:layout_height="18dp"
                     android:src="@drawable/ic_claude_logo" android:contentDescription="Claude usage" />
+                <TextView android:id="@+id/widget_greeting" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="7dp" android:maxLines="1" android:visibility="gone" style="@style/KlaudeWidgetHeadline" />
+                <TextView android:id="@+id/widget_room" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" android:maxLines="1" android:ellipsize="end" android:visibility="gone"
+                    style="@style/KlaudeWidgetHeadlineRoom" />
                 <TextView android:id="@+id/widget_status" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:layout_marginStart="6dp" android:maxLines="1" android:ellipsize="end"
                     android:visibility="gone" style="@style/KlaudeWidgetTitle" />

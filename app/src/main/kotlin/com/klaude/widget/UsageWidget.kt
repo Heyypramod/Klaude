@@ -88,7 +88,7 @@ open class UsageWidget : AppWidgetProvider() {
         private const val MAX_WAIT_MS = 8_000L
         private const val MAX_BITMAP_W = 900f
 
-        private val TEXT = intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent, R.id.session_label, R.id.weekly_label)
+        private val TEXT = intArrayOf(R.id.widget_status, R.id.widget_greeting, R.id.session_percent, R.id.weekly_percent, R.id.session_label, R.id.weekly_label)
 
         internal fun allIds(context: Context, manager: AppWidgetManager) =
             listOf(UsageWidget::class.java, SquareWidget::class.java, LargeWidget::class.java)
@@ -163,6 +163,16 @@ open class UsageWidget : AppWidgetProvider() {
             setTextViewText(R.id.widget_status, state)
             setViewVisibility(R.id.widget_status, if (state.isEmpty() || layout == R.layout.widget_square) View.GONE else View.VISIBLE)
             setContentDescription(R.id.widget_logo, if (state.isEmpty()) "Claude usage" else "Claude usage, $state")
+            // After the logo, in serif: "Late night, plenty left". A state ("Disconnected") replaces it; stale or
+            // missing numbers drop the second half, so the line never describes usage it doesn't know.
+            if (layout != R.layout.widget_square) {
+                val greeting = if (state.isEmpty()) Headline.greeting(frame.now.atZone(java.time.ZoneId.systemDefault()).hour) else ""
+                val room = if (state.isEmpty()) Headline.room(m) else null
+                setTextViewText(R.id.widget_greeting, if (room != null) "$greeting," else greeting)
+                setViewVisibility(R.id.widget_greeting, if (greeting.isEmpty()) View.GONE else View.VISIBLE)
+                setTextViewText(R.id.widget_room, room.orEmpty())
+                setViewVisibility(R.id.widget_room, if (room == null) View.GONE else View.VISIBLE)
+            }
             setTextViewText(R.id.session_percent, m.sessionPercent)
             setTextViewText(R.id.session_label, m.sessionLabel)
             setTextViewText(R.id.session_reset, m.sessionReset)
@@ -223,7 +233,7 @@ open class UsageWidget : AppWidgetProvider() {
                     if (dark) R.drawable.widget_background_dark else R.drawable.widget_background_light)
                 val text = if (square) intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent) else TEXT
                 val meta = if (square) intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.session_label, R.id.weekly_label)
-                    else intArrayOf(R.id.session_reset, R.id.weekly_reset)
+                    else intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.widget_room)
                 val onSurface = if (dark) R.color.m3_dark_on_surface else R.color.m3_light_on_surface
                 val onSurfaceVariant = if (dark) R.color.m3_dark_on_surface_variant else R.color.m3_light_on_surface_variant
                 val card = if (dark) R.color.m3_dark_widget_background else R.color.m3_light_widget_background

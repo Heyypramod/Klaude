@@ -160,6 +160,8 @@ class VaultTestRunner : Instrumentation() {
             val widget = UsageWidget.views(context, R.layout.usage_widget, 318, 158, frame, Prefs.ThemeMode.LIGHT, false).apply(context, null)
             check(widget.findViewById<TextView>(R.id.widget_status)!!.text == "Disconnected")
             check(widget.findViewById<View>(R.id.widget_logo)!!.contentDescription == "Claude usage, Disconnected")
+            check(widget.findViewById<View>(R.id.widget_greeting)!!.visibility == View.GONE)
+            check(widget.findViewById<View>(R.id.widget_room)!!.visibility == View.GONE)
             check(widget.findViewById<View>(R.id.widget_quotas)!!.visibility == View.GONE)
             check(widget.findViewById<View>(R.id.hearts)!!.visibility == View.GONE)
             check(widget.findViewById<TextView>(R.id.widget_updated)!!.text == "Open Klaude to import")
@@ -241,6 +243,16 @@ class VaultTestRunner : Instrumentation() {
                         "stale" -> check(view.findViewById<View>(R.id.widget_updated)!!.visibility == View.VISIBLE &&
                             view.findViewById<TextView>(R.id.widget_updated)!!.text.startsWith("Updated 2h ago"))
                         "nodata" -> check(view.findViewById<TextView>(R.id.session_reset)!!.text == "No data")
+                    }
+                    if (size != "square") {
+                        val room = view.findViewById<TextView>(R.id.widget_room)!!
+                        val greeting = view.findViewById<TextView>(R.id.widget_greeting)!!
+                        check(greeting.visibility == View.VISIBLE && greeting.text.isNotEmpty()) { "$size $state greeting" }
+                        when (state) {
+                            "fresh" -> check(room.visibility == View.VISIBLE && room.text == "over halfway" && greeting.text.endsWith(",")) { "$size ${room.text}" }
+                            "near-limit" -> check(room.text == "almost at your limit")
+                            "stale", "nodata" -> check(room.visibility == View.GONE) { "$size $state room ${room.text}" }
+                        }
                     }
                     save(context, view, "$size-$theme-$state")
                     if (state == "fresh") save(context, view, "$size-$theme") // the names earlier releases used
