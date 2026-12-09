@@ -106,7 +106,9 @@ open_screen PREVIEW; shot app-preview-light
 tap_text "Large" && sleep 2 && shot app-preview-large
 tap_text "Square" && sleep 2 && shot app-preview-square
 open_screen SETTINGS 2; shot app-settings
-for n in 2 3 4; do a shell input swipe "$mochi_x" "$(px 420)" "$mochi_x" "$(px 140)" 600; sleep 1; shot "app-settings-$n"; done
+for n in 2 3 4 5 6 7; do a shell input swipe "$mochi_x" "$(px 420)" "$mochi_x" "$(px 140)" 600; sleep 1; shot "app-settings-$n"; done
+# The Updates part: a real check against GitHub's latest release.
+tap_text "Check for updates" && sleep 8 && shot app-settings-updates
 a shell cmd uimode night yes; sleep 2
 open_screen PREVIEW; shot app-preview-dark
 open_screen OVERVIEW 4; shot app-overview-dark
@@ -179,7 +181,7 @@ montage captures/pose-*.png -tile 4x -geometry +8+8 -background '#8a8a8a' captur
 montage captures/before-*.png -tile 3x -geometry +12+12 -background '#8a8a8a' captures/sheet-before.png
 
 # Compressed review copies in the job log (base64 JPEG between markers), for reviewers without artifact access.
-for f in picker-wide-light picker-wide-dark picker-square-light picker-large-dark app-overview-move-mariachi app-overview-move-love recording-sheet app-overview-roam-2 app-overview-roam-3 app-overview-play app-settings-4 sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
+for f in picker-wide-light picker-wide-dark picker-square-light picker-large-dark app-overview-move-mariachi app-overview-move-love recording-sheet app-overview-roam-2 app-overview-roam-3 app-overview-play app-settings-4 app-settings-5 app-settings-6 app-settings-7 app-settings-updates sheet-light sheet-dark sheet-poses sheet-before social-portrait onboarding app-overview-light app-overview-tap \
          app-overview-hug app-overview-dark app-preview-light app-preview-large app-preview-dark app-settings app-settings-2 \
          app-settings-3 app-pin pin-dialog home-screen-widget wide-system-light wide-system-dark hearts-1.75 hearts-0.5; do
   [ -s "captures/$f.png" ] || continue
