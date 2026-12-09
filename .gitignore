@@ -27,3 +27,4 @@ signing-config.*
 *.pfx
 *.pem
 *.key
+out/

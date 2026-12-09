@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark dialogs at night; Inter either way. -->
+    <style name="KlaudeDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:windowTitleStyle">@style/KlaudeDialogTitle</item>
+    </style>
+</resources>

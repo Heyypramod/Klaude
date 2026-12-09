@@ -13,6 +13,7 @@ data class QuotaWindow(
     init {
         require(label.isNotBlank())
         require(usedPercent in 0..100)
+        require(!label.contains("daily", ignoreCase = true)) { "Quota windows are rolling, not daily" }
     }
 
     fun timeUntilReset(now: Instant): Duration? =
@@ -24,6 +25,8 @@ enum class Connection { CONNECTED, OFFLINE, EXPIRED }
 data class UsageSnapshot(
     val windows: Map<QuotaPeriod, QuotaWindow>,
     val syncedAt: Instant,
+    /** Extra weekly limits scoped to one model ("Fable · weekly"), when the provider reports them. */
+    val scoped: List<QuotaWindow> = emptyList(),
 )
 
 data class UsageState(

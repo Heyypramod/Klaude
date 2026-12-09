@@ -1,0 +1,15 @@
+<!-- The widget picker's still of Clawd's tile: a day sky over a hill, rounded to the inner radius. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <gradient android:angle="270" android:startColor="#FF79B8E8" android:endColor="#FFCFE8F6" />
+            <corners android:radius="@dimen/app_widget_inner_radius" />
+        </shape>
+    </item>
+    <item android:gravity="bottom" android:height="22dp">
+        <shape>
+            <solid android:color="#FF7FB069" />
+            <corners android:bottomLeftRadius="@dimen/app_widget_inner_radius" android:bottomRightRadius="@dimen/app_widget_inner_radius" />
+        </shape>
+    </item>
+</layer-list>

@@ -1,0 +1,5 @@
+<!-- The square widget's "Updated …" chip over the picture: a Material 3 primary-container badge. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/m3_dark_primary_container"/>
+    <corners android:radius="8dp"/>
+</shape>

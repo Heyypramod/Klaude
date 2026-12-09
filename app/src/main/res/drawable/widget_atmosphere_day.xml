@@ -1,9 +1,0 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape>
-            <gradient android:angle="0" android:startColor="#004A4236" android:endColor="#B34A4236" />
-        </shape>
-    </item>
-    <item android:width="148dp" android:height="148dp" android:gravity="top|right"
-        android:drawable="@drawable/widget_sky_day" />
-</layer-list>

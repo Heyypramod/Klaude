@@ -70,6 +70,13 @@ internal class LocalVault(context: Context, private val keyAlias: String = KEY_A
         }
     }
 
+    /** Removes one entry (sign out removes only the credential). */
+    fun delete(entry: Entry) = synchronized(lock) {
+        val file = File(directory, entry.fileName)
+        AtomicFile(file).delete()
+        if (file.exists()) throw IOException("Vault entry could not be removed")
+    }
+
     // Attempt both removals so that an error in one does not leave the other untouched.
     fun wipe() = synchronized(lock) {
         val keyRemoval = runCatching { keyStore().deleteEntry(keyAlias) }

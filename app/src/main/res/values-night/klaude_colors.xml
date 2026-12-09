@@ -1,11 +1,17 @@
 <resources>
-    <color name="klaude_background">#111318</color>
-    <color name="klaude_surface">#1C2027</color>
-    <color name="klaude_raised">#282D36</color>
-    <color name="klaude_text">#F2EEE8</color>
-    <color name="klaude_muted">#B8B2AC</color>
-    <color name="klaude_accent">#E4A17B</color>
-    <color name="klaude_on_accent">#261B15</color>
-    <color name="klaude_meter_track">#444044</color>
+    <color name="klaude_background">#000000</color>
+    <color name="klaude_surface">#1C1C1E</color>
+    <color name="klaude_raised">#2C2C2E</color>
+    <color name="klaude_text">#FFFFFF</color>
+    <color name="klaude_muted">#98989F</color>
+    <color name="klaude_accent">#EB8D6B</color>
+    <color name="klaude_on_accent">#1C1C1E</color>
+    <color name="klaude_accent_tint">#29EB8D6B</color>
+    <color name="klaude_separator">#38383A</color>
+    <color name="klaude_segment">#1C1C1E</color>
+    <color name="klaude_segment_selected">#636366</color>
+    <color name="klaude_destructive">#FF6961</color>
+    <color name="klaude_pressed">#2C2C2E</color>
+    <color name="klaude_meter_track">#3A3A3C</color>
     <color name="klaude_meter_fill">#D97757</color>
 </resources>

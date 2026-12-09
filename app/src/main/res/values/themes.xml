@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Inter everywhere: screens, fields, switches, dialogs and their buttons. It's open (SIL OFL), so it can
+         ship in the APK and in this public repo; Apple's SF Pro licence forbids embedding it in an app. -->
+    <style name="KlaudeTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:alertDialogTheme">@style/KlaudeDialog</item>
+    </style>
+
+    <style name="KlaudeDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:windowTitleStyle">@style/KlaudeDialogTitle</item>
+    </style>
+
+    <style name="KlaudeDialogTitle" parent="@android:style/TextAppearance.Material.DialogWindowTitle">
+        <item name="android:fontFamily">@font/inter</item>
+    </style>
+</resources>

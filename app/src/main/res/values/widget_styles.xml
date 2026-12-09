@@ -1,16 +1,32 @@
 <resources>
-    <style name="KlaudeWidgetLabel">
+    <!-- Widget type: a regular title, regular row labels, semibold values. Colours are Material 3 tokens
+         (widget_theme.xml), so they follow dark mode and, on Android 12+, the wallpaper. -->
+    <style name="KlaudeWidgetTitle">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:textColor">@color/widget_on_surface</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="KlaudeWidgetRow">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:textColor">@color/widget_on_surface</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="KlaudeWidgetValue">
         <item name="android:fontFamily">@font/inter</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">@color/klaude_text</item>
-        <item name="android:textSize">12sp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/widget_on_surface</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
         <item name="android:includeFontPadding">false</item>
     </style>
     <style name="KlaudeWidgetMeta">
         <item name="android:fontFamily">@font/inter</item>
-        <item name="android:textColor">@color/klaude_muted</item>
-        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/widget_on_surface_variant</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
         <item name="android:includeFontPadding">false</item>
     </style>
 </resources>

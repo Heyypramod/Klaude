@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 widget radii. Before Android 12 Klaude picks them; values-v31 takes the launcher's.
+         The padding between card and picture tile is background − inner, so the two curves stay concentric
+         (on Android 12+ the code sets it from the launcher's radii). -->
+    <dimen name="app_widget_background_radius">22dp</dimen>
+    <dimen name="app_widget_inner_radius">12dp</dimen>
+    <dimen name="app_widget_padding">10dp</dimen>
+</resources>

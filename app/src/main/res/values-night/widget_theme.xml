@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_background">@color/m3_dark_widget_background</color>
+    <color name="widget_on_surface">@color/m3_dark_on_surface</color>
+    <color name="widget_on_surface_variant">@color/m3_dark_on_surface_variant</color>
+    <color name="widget_primary">@color/m3_dark_primary</color>
+    <color name="widget_primary_container">@color/m3_dark_primary_container</color>
+    <color name="widget_on_primary_container">@color/m3_dark_on_primary_container</color>
+    <color name="widget_secondary">@color/m3_dark_secondary</color>
+    <color name="widget_tertiary">@color/m3_dark_tertiary</color>
+</resources>
