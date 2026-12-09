@@ -187,7 +187,7 @@ for f in picker-wide-light picker-wide-dark picker-square-light picker-large-dar
   echo "==BEGIN $f.jpg=="; base64 -w 120 "/tmp/$f.jpg"; echo "==END $f.jpg=="
 done
 # Full-resolution copies (high-quality JPEG) of the rendered widgets.
-for f in large-light-roaming large-dark-roaming wide-light-roaming wide-dark-roaming \
+for f in wide-4x2-light wide-4x2-dark large-light-roaming large-dark-roaming wide-light-roaming wide-dark-roaming \
          square-light-roaming square-dark-roaming; do
   [ -s "captures/$f.png" ] || continue
   convert "captures/$f.png" -quality 92 "/tmp/$f-hq.jpg" || continue
