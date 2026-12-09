@@ -36,4 +36,4 @@ This page lists what is not done, not verified or deliberately left out. The [te
 - **Animation on the widget.** Home-screen widgets cannot run continuous animation efficiently, so the widget shows one key pose per update. Full animation is in the app.
 
 ## Project
-- **No LICENSE file.** The code is public and free, with no paid characters or animation packs, but choosing a licence is up to the owner.
+- **Licence.** Klaude's code is under the MIT licence. Bundled art, code and fonts keep their own licences, and the Claude name and logo remain Anthropic's trademarks.

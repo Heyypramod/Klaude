@@ -41,4 +41,8 @@ Your sign-in is encrypted on your phone and sent only to Anthropic. Details: [do
 
 Clawd's art and animations: [ClawdMoji](https://github.com/afspies/ClawdMoji) (MIT). Sign-in: adapted from [clawd-usage-android](https://github.com/david-x3d/clawd-usage-android) (MIT). Fonts: Inter and Newsreader (SIL OFL 1.1).
 
+## Licence
+
+[MIT](LICENSE). Bundled work keeps its own licence (ClawdMoji and clawd-usage-android: MIT; fonts: SIL OFL 1.1), listed in `app/src/main/assets/licenses/`. The licence doesn't cover the Claude name or logo.
+
 Klaude is an unofficial fan project, not affiliated with or endorsed by Anthropic. "Claude" and its logo are Anthropic's trademarks.
