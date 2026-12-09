@@ -29,9 +29,15 @@ jobs:
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: Assemble Android APKs
         env:
-          # Unlocks signing/klaude-release.p12, the permanent release key. Unset: the release APK stays unsigned.
+          # The permanent release key, from repository secrets. Unset: the release APK stays unsigned.
+          KLAUDE_KEYSTORE_B64: ${{ secrets.KLAUDE_KEYSTORE_B64 }}
           KLAUDE_SIGNING_PASSWORD: ${{ secrets.KLAUDE_SIGNING_PASSWORD }}
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:assembleDebugAndroidTest
+        run: |
+          if [ -n "$KLAUDE_KEYSTORE_B64" ]; then
+            export KLAUDE_KEYSTORE_FILE="$RUNNER_TEMP/klaude-release.p12"
+            printf '%s' "$KLAUDE_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$KLAUDE_KEYSTORE_FILE"
+          fi
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:assembleDebugAndroidTest
       - name: Check the app
         run: |
           mkdir -p dist
@@ -50,7 +56,7 @@ jobs:
             echo "$certs" | grep -E "certificate (DN|SHA-256)"
             echo "$certs" | grep -q "certificate SHA-256 digest: 33538fb17185f2611aa78a1a01f66d5be94ae19c1b50d97639ab1fc2e63e3785" || { echo "Release APK is not signed with the Klaude key"; exit 1; }
           else
-            echo "::warning::KLAUDE_SIGNING_PASSWORD is not set: the release APK is unsigned and not published"
+            echo "::warning::KLAUDE_KEYSTORE_B64 / KLAUDE_SIGNING_PASSWORD are not set: the release APK is unsigned and not published"
           fi
       # The APKs also go into the log as base64, for places that can read logs but not artifacts.
       - name: Print APKs

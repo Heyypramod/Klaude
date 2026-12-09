@@ -20,12 +20,13 @@ android {
     sourceSets["main"].java.srcDir("../mochi/core/src/main/kotlin")
     sourceSets["main"].java.srcDir("../mochi/android/src/main/kotlin")
     sourceSets["main"].resources.srcDir("../mochi/assets/mochi/source")
-    // Every release is signed with one permanent key, so a new version installs over the old one.
-    // The key is committed encrypted (PKCS12, AES-256); CI unlocks it with the KLAUDE_SIGNING_PASSWORD
-    // secret. Without the password (local builds, forks) the release APK is left unsigned.
-    val signingPassword = System.getenv("KLAUDE_SIGNING_PASSWORD")?.takeIf { it.isNotBlank() }
+    // Every release is signed with one permanent key, so a new version installs over the old one. The key
+    // is never in the repository: CI writes it from the KLAUDE_KEYSTORE_B64 secret to a temporary file
+    // (KLAUDE_KEYSTORE_FILE) and unlocks it with KLAUDE_SIGNING_PASSWORD. Without them the release APK is unsigned.
+    val keystoreFile = System.getenv("KLAUDE_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { file(it) }?.takeIf { it.isFile }
+    val signingPassword = System.getenv("KLAUDE_SIGNING_PASSWORD")?.takeIf { it.isNotBlank() }?.takeIf { keystoreFile != null }
     if (signingPassword != null) signingConfigs.create("klaude") {
-        storeFile = rootProject.file("signing/klaude-release.p12")
+        storeFile = keystoreFile
         storeType = "pkcs12"
         storePassword = signingPassword
         keyAlias = "klaude"
