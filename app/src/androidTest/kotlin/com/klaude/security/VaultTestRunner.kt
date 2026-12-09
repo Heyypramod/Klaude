@@ -247,11 +247,21 @@ class VaultTestRunner : Instrumentation() {
                     if (size != "square") {
                         val room = view.findViewById<TextView>(R.id.widget_room)!!
                         val greeting = view.findViewById<TextView>(R.id.widget_greeting)!!
-                        check(greeting.visibility == View.VISIBLE && greeting.text.isNotEmpty()) { "$size $state greeting" }
+                        // Never cut short: a part that doesn't fit is hidden instead of ellipsized.
+                        for (t in listOf(greeting, room)) if (t.visibility == View.VISIBLE)
+                            check(t.layout == null || t.layout.getEllipsisCount(0) == 0) { "$size $state: '${t.text}' was cut" }
                         when (state) {
-                            "fresh" -> check(room.visibility == View.VISIBLE && room.text == "over halfway" && greeting.text.endsWith(",")) { "$size ${room.text}" }
-                            "near-limit" -> check(room.text == "almost at your limit")
+                            "fresh" -> if (size == "large") check(room.visibility == View.VISIBLE && room.text == "over halfway" && greeting.text.endsWith(",")) { "$size ${room.text}" }
+                            "near-limit" -> if (size == "large") check(room.text == "nearly out")
                             "stale", "nodata" -> check(room.visibility == View.GONE) { "$size $state room ${room.text}" }
+                        }
+                        if (state == "fresh" && size == "wide") {
+                            // At a typical phone's 4×2 size the whole line fits.
+                            val config = android.content.res.Configuration(context.resources.configuration).apply { densityDpi = 420 }
+                            val themed = context.createConfigurationContext(config)
+                            val roomy = UsageWidget.views(themed, R.layout.usage_widget, 420, 190, frame, mode, false).apply(themed, FrameLayout(themed))
+                            check(roomy.findViewById<View>(R.id.widget_room)!!.visibility == View.VISIBLE &&
+                                roomy.findViewById<TextView>(R.id.widget_room)!!.text == "over halfway") { "420dp wide widget dropped the phrase" }
                         }
                     }
                     save(context, view, "$size-$theme-$state")

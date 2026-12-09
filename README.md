@@ -19,7 +19,7 @@ Tap Clawd on the widget to pet him. In the app he is animated and responds to ta
 
 The three widgets (wide 4×2, square 2×2, large 4×4) use Material 3 colour roles. On Android 12+ they take your wallpaper's dynamic colours and the launcher's corner radii; before that they use Klaude's own coral Material 3 scheme. The System theme follows dark mode by itself; Light and Dark fix it. Long-press a placed widget and choose its settings to change its appearance.
 
-Next to the Claude logo, a serif line greets you by the time of day and says how much room you have, e.g. *Late night, plenty left*. The second half follows the fuller of your 5-hour and weekly limits (plenty left, over halfway, running low, almost at your limit, limit reached) and disappears while numbers are stale or missing.
+Next to the Claude logo, a serif line greets you by the time of day and says how much room you have, e.g. *Late night, plenty left*. The second half follows the fuller of your 5-hour and weekly limits (plenty left, over halfway, running low, nearly out, limit reached) and disappears while numbers are stale or missing. On a narrow widget, a part that does not fit is left out instead of being cut short.
 
 ## Get your usage onto the widget
 

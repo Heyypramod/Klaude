@@ -19,7 +19,7 @@ object Headline {
         val used = listOfNotNull(model.sessionFraction, model.weeklyFraction).maxOrNull() ?: return null
         return when {
             used >= 1f -> "limit reached"
-            used >= 0.9f -> "almost at your limit"
+            used >= 0.9f -> "nearly out"
             used >= 0.75f -> "running low"
             used >= 0.5f -> "over halfway"
             else -> "plenty left"

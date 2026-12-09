@@ -166,8 +166,20 @@ open class UsageWidget : AppWidgetProvider() {
             // After the logo, in serif: "Late night, plenty left". A state ("Disconnected") replaces it; stale or
             // missing numbers drop the second half, so the line never describes usage it doesn't know.
             if (layout != R.layout.widget_square) {
-                val greeting = if (state.isEmpty()) Headline.greeting(frame.now.atZone(java.time.ZoneId.systemDefault()).hour) else ""
-                val room = if (state.isEmpty()) Headline.room(m) else null
+                var greeting = if (state.isEmpty()) Headline.greeting(frame.now.atZone(java.time.ZoneId.systemDefault()).hour) else ""
+                var room = if (state.isEmpty()) Headline.room(m) else null
+                // Drop what doesn't fit rather than cut it to "…": first the room phrase, then the greeting
+                // when "Updated …" needs the row.
+                val large = layout == R.layout.widget_large
+                val (padDp, _) = radii(context)
+                val tileDp = sizes(layout, widthDp, heightDp, padDp.toInt()).first
+                val avail = (if (large) widthDp - 2 * padDp - 4 else widthDp - tileDp - 2 * padDp - 12) - (if (large) 20 else 18) - 7
+                val sp = (if (large) 17f else 16f) * context.resources.configuration.fontScale
+                fun width(text: String, font: Int, size: Float) = android.graphics.Paint().apply {
+                    typeface = context.resources.getFont(font); textSize = size }.measureText(text)
+                if (room != null && width("$greeting,", R.font.newsreader, sp) + 4 + width(room, R.font.newsreader_italic, sp) > avail) room = null
+                if (m.updated.isNotEmpty() && greeting.isNotEmpty() &&
+                    width(greeting, R.font.newsreader, sp) + 6 + width(m.updated, R.font.inter, 12f * context.resources.configuration.fontScale) > avail) greeting = ""
                 setTextViewText(R.id.widget_greeting, if (room != null) "$greeting," else greeting)
                 setViewVisibility(R.id.widget_greeting, if (greeting.isEmpty()) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.widget_room, room.orEmpty())
