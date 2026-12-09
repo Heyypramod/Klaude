@@ -160,8 +160,7 @@ class VaultTestRunner : Instrumentation() {
             val widget = UsageWidget.views(context, R.layout.usage_widget, 318, 158, frame, Prefs.ThemeMode.LIGHT, false).apply(context, null)
             check(widget.findViewById<TextView>(R.id.widget_status)!!.text == "Disconnected")
             check(widget.findViewById<View>(R.id.widget_logo)!!.contentDescription == "Claude usage, Disconnected")
-            check(widget.findViewById<View>(R.id.widget_greeting)!!.visibility == View.GONE)
-            check(widget.findViewById<View>(R.id.widget_room)!!.visibility == View.GONE)
+            check(widget.findViewById<View>(R.id.widget_headline)!!.visibility == View.GONE)
             check(widget.findViewById<View>(R.id.widget_quotas)!!.visibility == View.GONE)
             check(widget.findViewById<View>(R.id.hearts)!!.visibility == View.GONE)
             check(widget.findViewById<TextView>(R.id.widget_updated)!!.text == "Open Klaude to import")
@@ -208,6 +207,21 @@ class VaultTestRunner : Instrumentation() {
         File(context.filesDir, "captures/$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    private val ROOM_PHRASES = listOf("plenty left", "over halfway", "running low", "nearly out", "limit reached")
+
+    /** The headline's text (its content description) when shown, else null. */
+    private fun headline(view: View): String? = view.findViewById<View>(R.id.widget_headline)!!
+        .takeIf { it.visibility == View.VISIBLE }?.contentDescription?.toString()
+
+    /** The headline is drawn in Newsreader into an image; it must be laid out at its full width. */
+    private fun checkHeadlineFits(view: View, what: String) {
+        val iv = view.findViewById<android.widget.ImageView>(R.id.widget_headline)!!
+        if (iv.visibility != View.VISIBLE) return
+        val d = checkNotNull(iv.drawable) { "$what: headline has no image" }
+        check(d.intrinsicHeight in 1..(40 * iv.resources.displayMetrics.density).toInt()) { "$what: headline ${d.intrinsicHeight}px tall" }
+        check(iv.width >= d.intrinsicWidth - 1) { "$what: headline clipped to ${iv.width} of ${d.intrinsicWidth}px (${headline(view)})" }
+    }
+
     private fun texts(view: View): List<String> = when (view) {
         is TextView -> listOf(view.text.toString())
         is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
@@ -249,23 +263,20 @@ class VaultTestRunner : Instrumentation() {
                         "nodata" -> check(view.findViewById<TextView>(R.id.session_reset)!!.text == "No data")
                     }
                     if (size != "square") {
-                        val room = view.findViewById<TextView>(R.id.widget_room)!!
-                        val greeting = view.findViewById<TextView>(R.id.widget_greeting)!!
-                        // Never cut short: a part that doesn't fit is hidden instead of ellipsized.
-                        for (t in listOf(greeting, room)) if (t.visibility == View.VISIBLE)
-                            check(t.layout == null || t.layout.getEllipsisCount(0) == 0) { "$size $state: '${t.text}' was cut" }
+                        // Never cut short: a part that doesn't fit is left out, so the drawn line is never clipped.
+                        checkHeadlineFits(view, "$size $state")
+                        val line = headline(view)
                         when (state) {
-                            "fresh" -> if (size == "large") check(room.visibility == View.VISIBLE && room.text == "over halfway" && greeting.text.endsWith(",")) { "$size ${room.text}" }
-                            "near-limit" -> if (size == "large") check(room.text == "nearly out")
-                            "stale", "nodata" -> check(room.visibility == View.GONE) { "$size $state room ${room.text}" }
+                            "fresh" -> if (size == "large") check(line != null && line.endsWith(", over halfway")) { "$size $line" }
+                            "near-limit" -> if (size == "large") check(line != null && line.endsWith(", nearly out")) { "$size $line" }
+                            "stale", "nodata" -> check(line == null || ROOM_PHRASES.none { it in line }) { "$size $state: $line" }
                         }
                         if (state == "fresh" && size == "wide") {
                             // At a typical phone's 4×2 size the whole line fits.
                             val config = android.content.res.Configuration(context.resources.configuration).apply { densityDpi = 420 }
                             val themed = context.createConfigurationContext(config)
                             val roomy = UsageWidget.views(themed, R.layout.usage_widget, 420, 190, frame, mode, false).apply(themed, FrameLayout(themed))
-                            check(roomy.findViewById<View>(R.id.widget_room)!!.visibility == View.VISIBLE &&
-                                roomy.findViewById<TextView>(R.id.widget_room)!!.text == "over halfway") { "420dp wide widget dropped the phrase" }
+                            check(headline(roomy)?.endsWith(", over halfway") == true) { "420dp wide widget dropped the phrase: ${headline(roomy)}" }
                         }
                     }
                     save(context, view, "$size-$theme-$state")
@@ -279,9 +290,7 @@ class VaultTestRunner : Instrumentation() {
                     val d = view.resources.displayMetrics.density
                     val stage = view.findViewById<View>(R.id.stage)!!
                     check(stage.height >= (190 * d).toInt() && stage.width >= (150 * d).toInt()) { "4×2 tile ${stage.width / d}×${stage.height / d} dp" }
-                    val room = view.findViewById<TextView>(R.id.widget_room)!!
-                    for (t in listOf(view.findViewById<TextView>(R.id.widget_greeting)!!, room)) if (t.visibility == View.VISIBLE)
-                        check(t.layout == null || t.layout.getEllipsisCount(0) == 0) { "4×2: '${t.text}' was cut" }
+                    checkHeadlineFits(view, "4×2")
                     save(context, view, "wide-4x2-$theme")
                 }
                 // System theme: on Android 12+ both versions travel with the widget and the launcher picks.

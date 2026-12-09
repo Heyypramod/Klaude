@@ -88,7 +88,7 @@ open class UsageWidget : AppWidgetProvider() {
         private const val MAX_WAIT_MS = 8_000L
         private const val MAX_BITMAP_W = 900f
 
-        private val TEXT = intArrayOf(R.id.widget_status, R.id.widget_greeting, R.id.session_percent, R.id.weekly_percent, R.id.session_label, R.id.weekly_label)
+        private val TEXT = intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent, R.id.session_label, R.id.weekly_label)
 
         internal fun allIds(context: Context, manager: AppWidgetManager) =
             listOf(UsageWidget::class.java, SquareWidget::class.java, LargeWidget::class.java)
@@ -165,6 +165,9 @@ open class UsageWidget : AppWidgetProvider() {
             setContentDescription(R.id.widget_logo, if (state.isEmpty()) "Claude usage" else "Claude usage, $state")
             // After the logo, in serif: "Late night, plenty left". A state ("Disconnected") replaces it; stale or
             // missing numbers drop the second half, so the line never describes usage it doesn't know.
+            // Launchers can't load an app's fonts, so the line is drawn into a bitmap in Newsreader; its text
+            // is the image's content description.
+            var headline: Triple<String, String?, Float>? = null
             if (layout != R.layout.widget_square) {
                 var greeting = if (state.isEmpty()) Headline.greeting(frame.now.atZone(java.time.ZoneId.systemDefault()).hour) else ""
                 var room = if (state.isEmpty()) Headline.room(m) else null
@@ -177,13 +180,12 @@ open class UsageWidget : AppWidgetProvider() {
                 val sp = (if (large) 17f else 16f) * context.resources.configuration.fontScale
                 fun width(text: String, font: Int, size: Float) = android.graphics.Paint().apply {
                     typeface = context.resources.getFont(font); textSize = size }.measureText(text)
-                if (room != null && width("$greeting,", R.font.newsreader, sp) + 4 + width(room, R.font.newsreader_italic, sp) > avail) room = null
+                if (room != null && width("$greeting,", R.font.newsreader, sp) + HEADLINE_GAP + width(room, R.font.newsreader_italic, sp) > avail) room = null
                 if (m.updated.isNotEmpty() && greeting.isNotEmpty() &&
                     width(greeting, R.font.newsreader, sp) + 6 + width(m.updated, R.font.inter, 12f * context.resources.configuration.fontScale) > avail) greeting = ""
-                setTextViewText(R.id.widget_greeting, if (room != null) "$greeting," else greeting)
-                setViewVisibility(R.id.widget_greeting, if (greeting.isEmpty()) View.GONE else View.VISIBLE)
-                setTextViewText(R.id.widget_room, room.orEmpty())
-                setViewVisibility(R.id.widget_room, if (room == null) View.GONE else View.VISIBLE)
+                if (greeting.isNotEmpty()) headline = Triple(if (room != null) "$greeting," else greeting, room, sp)
+                setViewVisibility(R.id.widget_headline, if (headline == null) View.GONE else View.VISIBLE)
+                setContentDescription(R.id.widget_headline, headline?.let { listOfNotNull(it.first, it.second).joinToString(" ") })
             }
             setTextViewText(R.id.session_percent, m.sessionPercent)
             setTextViewText(R.id.session_label, m.sessionLabel)
@@ -226,12 +228,15 @@ open class UsageWidget : AppWidgetProvider() {
             val barW = if (square) 3 else 4; val barH = if (square) 16 else 36
             val sessionBar = schemes.map { bar(barW, barH, density, m.sessionFraction, m.stale, it, it.session) }
             val weeklyBar = schemes.map { bar(barW, barH, density, m.weeklyFraction, m.stale, it, it.weekly) }
+            val headlines = headline?.let { (first, room, sp) -> schemes.map { headlineArt(context, first, room, sp, density, it) } }
             if (dual) {
                 fun icon(b: Bitmap) = Icon.createWithBitmap(b)
+                if (headlines != null) setIcon(R.id.widget_headline, "setImageIcon", icon(headlines[0]), icon(headlines[1]))
                 setIcon(R.id.hearts, "setImageIcon", icon(hearts[0]), icon(hearts[1]))
                 setIcon(R.id.session_meter, "setImageIcon", icon(sessionBar[0]), icon(sessionBar[1]))
                 setIcon(R.id.weekly_meter, "setImageIcon", icon(weeklyBar[0]), icon(weeklyBar[1]))
             } else {
+                if (headlines != null) setImageViewBitmap(R.id.widget_headline, headlines[0])
                 setImageViewBitmap(R.id.hearts, hearts[0])
                 setImageViewBitmap(R.id.session_meter, sessionBar[0])
                 setImageViewBitmap(R.id.weekly_meter, weeklyBar[0])
@@ -245,7 +250,7 @@ open class UsageWidget : AppWidgetProvider() {
                     if (dark) R.drawable.widget_background_dark else R.drawable.widget_background_light)
                 val text = if (square) intArrayOf(R.id.widget_status, R.id.session_percent, R.id.weekly_percent) else TEXT
                 val meta = if (square) intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.session_label, R.id.weekly_label)
-                    else intArrayOf(R.id.session_reset, R.id.weekly_reset, R.id.widget_room)
+                    else intArrayOf(R.id.session_reset, R.id.weekly_reset)
                 val onSurface = if (dark) R.color.m3_dark_on_surface else R.color.m3_light_on_surface
                 val onSurfaceVariant = if (dark) R.color.m3_dark_on_surface_variant else R.color.m3_light_on_surface_variant
                 val card = if (dark) R.color.m3_dark_widget_background else R.color.m3_light_widget_background
@@ -270,6 +275,33 @@ open class UsageWidget : AppWidgetProvider() {
         }
 
         private val CORNERS = intArrayOf(R.id.corner_tl, R.id.corner_tr, R.id.corner_bl, R.id.corner_br)
+
+        /** Space between the greeting and the room phrase, in dp. */
+        private const val HEADLINE_GAP = 4
+
+        /**
+         * The headline as an image: the greeting in Newsreader on the label colour, the room phrase in
+         * Newsreader italic on the secondary colour. Its density is set so that a wrap_content ImageView in
+         * the launcher shows it at [sp] whatever the screen.
+         */
+        private fun headlineArt(context: Context, first: String, room: String?, sp: Float, density: Float, p: GlassArt.Palette): Bitmap {
+            fun paint(font: Int, color: Int) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = context.resources.getFont(font); textSize = sp * density; this.color = color
+            }
+            val a = paint(R.font.newsreader, p.label)
+            val b = paint(R.font.newsreader_italic, p.secondary)
+            val fm = a.fontMetrics
+            val wa = a.measureText(first)
+            val gap = HEADLINE_GAP * density
+            val w = kotlin.math.ceil(wa + (room?.let { gap + b.measureText(it) } ?: 0f)).toInt().coerceAtLeast(1)
+            val h = kotlin.math.ceil(fm.descent - fm.ascent).toInt().coerceAtLeast(1)
+            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                it.density = kotlin.math.round(android.util.DisplayMetrics.DENSITY_DEFAULT * density).toInt()
+                val c = Canvas(it)
+                c.drawText(first, 0f, -fm.ascent, a)
+                if (room != null) c.drawText(room, wa + gap, -fm.ascent, b)
+            }
+        }
 
         /**
          * The widget's Material 3 colour scheme for one appearance, read from resources: the wallpaper's

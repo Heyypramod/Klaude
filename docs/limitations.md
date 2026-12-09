@@ -7,8 +7,7 @@ This page lists what is not done, not verified or deliberately left out. The [te
 - **"5-hour", not "daily".** The first row is Claude's 5-hour rolling limit. It is not a daily quota, so the widget never calls it one.
 - **The look is iOS-inspired, not native.** Android widgets are RemoteViews; the tile and bars are drawn into bitmaps, the wide widget's tile is kept square only on Android 12+ (older launchers crop it), and launchers that ignore the system corner radius keep a 22 dp corner.
 - **The widget shows one frame.** Home-screen widgets show one still pose per update; the animation plays in the app.
-- **No production art pack.** `Mochi_Production_Pack.zip` was never available while this was built. Mochi is drawn by a procedural 2.5D rig in the Mochi library: layered body, face, accessories and shading, based on the Figma file. The exported sprites in `mochi/assets/mochi/` are rendered from that rig. A hand-drawn pack can replace them later.
-- **No exact beat sync.** Dancing uses a fixed tempo. Klaude reads only the media session's playback state and never listens to audio, so it cannot detect beats.
+- **Fonts on the home screen.** Launchers can't load an app's own fonts. The headline is drawn as an image so it keeps Newsreader; the widget's other text (percentages, labels, reset times) uses the phone's own sans-serif font instead of Inter. Inside the app, everything is in Inter.
 
 ## Usage data
 - **Live Claude sync uses unofficial endpoints.** Signing in reads the endpoint behind claude.ai's usage page (web session) or Claude Code's OAuth usage endpoint (token). Neither is a public API: Anthropic can change or block them, and Klaude then keeps the last real numbers, marked stale, with an error in the app. Cloudflare may challenge requests; Klaude retries once through an off-screen WebView.
