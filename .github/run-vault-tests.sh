@@ -160,22 +160,7 @@ if [ -s captures/klaude-demo.mp4 ] && command -v ffmpeg > /dev/null; then
   mkdir -p /tmp/frames && ffmpeg -loglevel error -i captures/klaude-demo.mp4 -vf "fps=1/3,scale=240:-1" /tmp/frames/f%02d.png
   montage /tmp/frames/f*.png -tile 7x -geometry +4+4 -background '#888' captures/recording-sheet.png
 fi
-# 5. Promo screenshots at phone resolution (1080x2400, 420 dpi), freshly seeded with sample numbers.
-a shell wm size 1080x2400; a shell wm density 420; sleep 3
-density=420; width=1080
-a shell am force-stop com.klaude
-a shell am instrument -w -e seed true com.klaude.test/com.klaude.security.VaultTestRunner | tr -d '\r' | grep -E "SEED"
-a shell cmd uimode night no; sleep 2
-open_screen OVERVIEW 8; shot promo-overview-light
-open_screen PREVIEW 5; shot promo-preview-wide-light
-tap_text "Large" && sleep 3 && shot promo-preview-large-light
-open_screen SETTINGS 4; shot promo-settings-light
-a shell cmd uimode night yes; sleep 3
-open_screen OVERVIEW 8; shot promo-overview-dark
-open_screen PREVIEW 5; tap_text "Large" && sleep 3 && shot promo-preview-large-dark
-a shell cmd uimode night no; sleep 2
-a shell input keyevent KEYCODE_HOME; sleep 4; shot promo-home
-a shell wm size reset; a shell wm density reset
+# 5. Promo screenshots at phone size run on their own emulator: see run-promo.sh.
 
 kill "$memmon"
 echo "---- host memory (last 15 samples) ----"; tail -15 captures/host-mem.txt
@@ -201,9 +186,8 @@ for f in picker-wide-light picker-wide-dark picker-square-light picker-large-dar
   convert "captures/$f.png" -resize '1200x1200>' -quality 72 "/tmp/$f.jpg" || continue
   echo "==BEGIN $f.jpg=="; base64 -w 120 "/tmp/$f.jpg"; echo "==END $f.jpg=="
 done
-# Full-resolution promo copies (high-quality JPEG) of the phone screens and the rendered widgets.
-for f in promo-overview-light promo-preview-wide-light promo-preview-large-light promo-settings-light promo-overview-dark \
-         promo-preview-large-dark promo-home large-light-roaming large-dark-roaming wide-light-roaming wide-dark-roaming \
+# Full-resolution copies (high-quality JPEG) of the rendered widgets.
+for f in large-light-roaming large-dark-roaming wide-light-roaming wide-dark-roaming \
          square-light-roaming square-dark-roaming; do
   [ -s "captures/$f.png" ] || continue
   convert "captures/$f.png" -quality 92 "/tmp/$f-hq.jpg" || continue
