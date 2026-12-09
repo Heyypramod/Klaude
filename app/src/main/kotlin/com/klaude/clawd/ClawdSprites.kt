@@ -3,6 +3,8 @@ package com.klaude.clawd
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.mochi.engine.Activity
+import com.mochi.engine.PetEngine
 import com.mochi.engine.RenderPlan
 import org.json.JSONObject
 
@@ -62,8 +64,22 @@ internal object ClawdSprites {
     /** Fun reactions for a tap, one picked per tap. */
     private val TAPS = listOf("dealwithit", "love", "notclawd", "clown", "happy", "detective", "corkhat", "robinhood")
 
+    /**
+     * While Claude is in use Clawd roams; at about half of his stops (one every 8 s) he pulls a random
+     * ClawdMoji move instead of the plain roaming pose. The pick is stable for the stop, so the app and the
+     * widget agree, and reactions (taps, hugs) are never replaced.
+     */
+    fun roamingMove(plan: RenderPlan): String? {
+        if (plan.activity != Activity.ROAM || !plan.using || plan.clip !in ROAMING) return null
+        val stop = plan.clipStartedAt?.epochSecond ?: return null
+        val r = PetEngine.hash(stop xor 0x6D6F766573L)
+        return if (r % 2L == 0L) MOVES[((r ushr 8) % MOVES.size).toInt()].first else null
+    }
+
+    private val ROAMING = PetEngine.ROAM_CLIPS.toSet() + setOf("umbrella_walk", "windy_scarf")
+
     /** Which sprite plays for the engine's clip. */
-    fun nameFor(plan: RenderPlan): String = when (plan.clip) {
+    fun nameFor(plan: RenderPlan): String = roamingMove(plan) ?: when (plan.clip) {
         "walk", "explore" -> "walk"
         "hop", "happy_jump", "surprised" -> "hop"
         "curious_look", "typing", "open_laptop", "close_laptop", "thinking" -> "look"

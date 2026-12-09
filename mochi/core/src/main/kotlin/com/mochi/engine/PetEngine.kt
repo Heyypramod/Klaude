@@ -362,6 +362,8 @@ class PetEngine(val settings: PetSettings = PetSettings(), val zone: ZoneId = Zo
         val part = dayPart(now)
         val idle = s.lastDirect?.let { Duration.between(it, now) }?.takeUnless { it.isNegative }
         val recentlyWoken = idle != null && idle < settings.sleepAfterInactivity
+        // Klaude: while Claude is in use Clawd never stays put, day or night. He roams instead of sleeping.
+        if (settings.sleepWhenUnused && using(s, now)) return roam(s, inputs, now)
         if (!recentlyWoken && (settings.forcedSleep || part == DayPart.NIGHT)) {
             val clip = if (settings.forcedSleep || inputs.weather == WeatherKind.SNOW) "blanket_nap" else "night_sleep"
             return Base(Mood.ASLEEP, Activity.SLEEP, clip)
@@ -460,7 +462,7 @@ class PetEngine(val settings: PetSettings = PetSettings(), val zone: ZoneId = Zo
         val MUSIC_LOOPS = listOf("groove", "head_bob", "groove", "air_guitar", "singing", "chill_beats")
         val CODING_LOOPS = listOf("typing", "typing", "reading_docs", "thinking", "typing", "debugging")
         val ROAM_EVERY: Duration = Duration.ofSeconds(8)
-        val ROAM_CLIPS = listOf("walk", "explore", "walk", "hop", "walk", "curious_look", "explore", "idle_breathe")
+        val ROAM_CLIPS = listOf("walk", "explore", "walk", "hop", "walk", "curious_look", "explore", "hop")
         const val ROAM_MIN = 0.12f
         const val ROAM_MAX = 0.88f
         val CLOCK_SLACK: Duration = Duration.ofMinutes(5)

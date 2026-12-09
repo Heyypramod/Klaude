@@ -289,10 +289,13 @@ class VaultTestRunner : Instrumentation() {
         UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
         QuotaImport.save(context, claudeFile(now, 62, now.epochSecond + 8040, 38, now.epochSecond + 288000))
         val roaming = UsageWidget.frame(context, PetEvent.QuotaChanged, Instant.now())
-        // At night the engine keeps Clawd asleep even while usage rises (unless just touched); by day he roams.
-        val atNight = roaming.plan?.dayPart == com.mochi.engine.DayPart.NIGHT
-        check(roaming.plan?.using == true && roaming.plan?.activity ==
-            if (atNight) com.mochi.engine.Activity.SLEEP else com.mochi.engine.Activity.ROAM) { "${roaming.plan}" }
+        // While Claude is in use Clawd roams, day or night, and pulls random ClawdMoji moves at his stops.
+        check(roaming.plan?.using == true && roaming.plan?.activity == com.mochi.engine.Activity.ROAM) { "${roaming.plan}" }
+        val stops = (0 until 40).map { com.klaude.clawd.ClawdSprites.nameFor(roaming.plan!!.copy(
+            clip = "walk", clipStartedAt = Instant.ofEpochSecond(1_800_000_000L + it * 8L))) }
+        val moves = com.klaude.clawd.ClawdSprites.MOVES.map { it.first }.toSet()
+        check(stops.count { it in moves } in 8..32 && stops.none { it == "sleep" }) { "Roaming stops: $stops" }
+        check(stops.filter { it in moves }.toSet().size >= 5) { "Too few different moves: $stops" }
         onMain {
             for ((theme, night) in listOf("light" to false, "dark" to true)) for (size in listOf("square", "wide", "large"))
                 save(context, render(context, size, if (night) Prefs.ThemeMode.DARK else Prefs.ThemeMode.LIGHT, night, roaming), "$size-$theme-roaming")

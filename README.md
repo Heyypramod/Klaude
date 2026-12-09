@@ -5,7 +5,7 @@ An Android home-screen widget for your real **Claude** usage limits, with **Claw
 - **Header:** "Claude Usage" and Clawd's three hearts.
 - **Session:** a large session percentage, with the window's real name and reset countdown. Claude's short window is its **5-hour session**, never called "daily".
 - **Live Claude usage:** sign in to Claude in the app and the numbers refresh by themselves: every 15 minutes in the background and every minute while Klaude is open, straight from Anthropic with no server in between. Per-model weekly limits (such as Fable) and Claude service incidents are shown too.
-- **Clawd follows your work:** while your session usage is not changing, Clawd sleeps. When it rises, Clawd wakes and roams the platform. Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Clawd rests or during your sleep hours.
+- **Clawd follows your work:** while your session usage is not changing, Clawd sleeps. When it rises, Clawd wakes and roams the platform, day or night, and at about half of his stops he pulls a random ClawdMoji move (Mariachi, Surf, Deal with it…). Hearts last 1 hour of use each (a third every 20 minutes) and 4 hours while Clawd rests or during your sleep hours.
 - **Reactions:** taps, hugs, rain, nearing the limit and quota resets play ClawdMoji animations: sunglasses, a heart, rain, fire, cake and more.
 - **Stage:** Clawd on the session bar, in front of a quiet sky with the real sun, moon and weather when you choose a location.
 - **Weekly:** the weekly percentage, meter and reset countdown.
